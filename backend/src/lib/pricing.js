@@ -22,9 +22,15 @@
 //     for the legally-required tax breakup — it does NOT get added to
 //     reach the total, because it was never excluded from `sellingPrice`
 //     in the first place.
+//   - The rate itself comes from region.js's taxRateFor(): Kenya's VAT
+//     classes (standard / zero-rated / exempt / not-VAT) decide whether a
+//     line carries any output tax at all, and India/Spain keep their
+//     existing `gstEnabled ? taxRate : 0` behaviour unchanged.
 //   - Loyalty points redeemed convert to a further cash discount at
 //     settings.pointValue, capped so the total never goes below zero.
 //   - Points earned accrue on the final payable amount.
+
+const { taxRateFor } = require('./region');
 
 function round2(n) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -52,8 +58,6 @@ function effectivePrice(product) {
 function computeSale(lines, opts) {
   const { discountType = null, discountValue = 0, pointsRedeemed = 0, settings } = opts;
 
-  const gstEnabled = !!settings?.gstEnabled;
-
   const effectivePrices = lines.map((l) => effectivePrice(l.product));
   // MRP-inclusive line totals — this IS what the customer pays before any
   // order-level discount, not a pre-tax figure to add GST onto.
@@ -79,8 +83,12 @@ function computeSale(lines, opts) {
     const share = subtotal > 0 ? base / subtotal : 0;
     const lineDiscount = round2(discountAmount * share);
     const discountedBase = round2(base - lineDiscount); // still inclusive — the actual line charge
-    const rate = gstEnabled ? l.product.taxRate || 0 : 0;
+    const rate = taxRateFor(l.product, settings);
     const taxAmount = rate > 0 ? round2(discountedBase - discountedBase / (1 + rate / 100)) : 0;
+    // The class travels with the line so a printed bill and any later VAT
+    // return can tell a zero-rated supply from an exempt one — both charge
+    // nothing here, but they sit in different boxes.
+    const taxClass = l.product.taxClass || 'STANDARD';
     return {
       productId: l.product.id,
       name: l.product.name,
@@ -88,6 +96,7 @@ function computeSale(lines, opts) {
       quantity: l.quantity,
       price: effectivePrices[i],
       taxRate: rate,
+      taxClass,
       taxAmount,
       total: discountedBase, // inclusive — GST is already inside this, not added to it
     };

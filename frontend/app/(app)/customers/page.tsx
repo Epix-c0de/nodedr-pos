@@ -21,9 +21,10 @@ import { can } from "@/lib/perm";
 import { useMe } from "@/hooks/useAuth";
 import { useTranslation } from "@/components/I18nProvider";
 import type { Customer } from "@/lib/types";
+import { usesKenyanInvoices } from "@/lib/region";
 import { queryKeys } from "@/lib/queryKeys";
 
-type Form = { name: string; phone: string; email?: string; gstin?: string };
+type Form = { name: string; phone: string; email?: string; gstin?: string; kraPin?: string };
 
 export default function CustomersPage() {
   const [search, setSearch] = useState("");
@@ -42,6 +43,8 @@ export default function CustomersPage() {
         phone: z.string().trim().min(3, t("customers.errPhoneRequired")),
         email: z.string().trim().optional(),
         gstin: z.string().trim().toUpperCase().optional(),
+        // Kenya: the buyer's KRA PIN (see lib/region.js).
+        kraPin: z.string().trim().toUpperCase().optional(),
       }),
     [t]
   );
@@ -121,7 +124,12 @@ export default function CustomersPage() {
             <Field label={t("customers.name")} error={errors.name?.message} {...register("name")} />
             <Field label={t("customers.phone")} error={errors.phone?.message} {...register("phone")} />
             <Field label={t("customers.emailOptional")} {...register("email")} />
-            {shop?.gstEnabled && <Field label={t("customers.gstinOptional")} {...register("gstin")} />}
+            {shop?.gstEnabled &&
+              (usesKenyanInvoices(shop) ? (
+                <Field label={t("customers.kraPinOptional")} maxLength={11} placeholder="P051234567X" {...register("kraPin")} />
+              ) : (
+                <Field label={t("customers.gstinOptional")} {...register("gstin")} />
+              ))}
             <div className="flex items-end gap-2 sm:col-span-3">
               <Button type="submit" disabled={isSubmitting}>{t("customers.saveCustomer")}</Button>
               <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>

@@ -22,6 +22,7 @@ const signatureRoutes = require('./routes/signatures');
 const publicRoutes = require('./routes/public');
 const shiftRoutes = require('./routes/shifts');
 const paymentRoutes = require('./routes/payments');
+const mpesaRoutes = require('./routes/mpesa');
 const reportRoutes = require('./routes/reports');
 const integrationRoutes = require('./routes/integrations');
 const hubRoutes = require('./routes/hub');
@@ -104,6 +105,9 @@ app.use('/api/warranty', warrantyRoutes);
 app.use('/api/signatures', signatureRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/shifts', shiftRoutes);
+// M-Pesa first: its STK callback must be reachable without a session (the
+// router itself puts requireAuth on everything except that one route).
+app.use('/api/payments', mpesaRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/email-reports', emailReportRoutes);

@@ -8,7 +8,7 @@ const { buildUpiUri } = require('./upi');
 const { drawQrPdf } = require('./verifactu/qr');
 
 const { formatMoney } = require('./format');
-const { usesSpanishInvoices } = require('./region');
+const { usesSpanishInvoices, taxWording, shopTaxId, usesKenyanInvoices } = require('./region');
 const { supportsUpi } = require('./region');
 const GREEN = '#0d3b28';
 const MUTED = '#66746b';
@@ -41,6 +41,9 @@ const fmtDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: '2-digit',
 
 async function buildInvoicePdf({ shop, invoice }) {
   const es = usesSpanishInvoices(shop); // Spain: IVA wording, the NIF and a simplified-invoice title instead of India's GST
+  const w = taxWording(shop); // …and Kenya: VAT as one line, no CGST/SGST
+  const id = shopTaxId(shop);
+  const kes = usesKenyanInvoices(shop); // HSN and PAN are India-only
   const sym = shop.currencySymbol || 'Rs.';
   // Core fonts have no ₹ glyph; the app's symbol for INR is already "Rs.".
   const money = (n) => formatMoney(sym, n);
@@ -75,9 +78,9 @@ async function buildInvoicePdf({ shop, invoice }) {
     if (addr) doc.text(addr, { width: W * 0.6 });
     const contact = [shop.phone && `Ph: ${shop.phone}`, shop.email].filter(Boolean).join('  |  ');
     if (contact) doc.text(contact, { width: W * 0.6 });
-    if (es && shop.vfNif) doc.text(`NIF: ${shop.vfNif}`, { width: W * 0.6 });
-    else if (shop.gstEnabled && shop.gstNumber) doc.text(`GSTIN: ${shop.gstNumber}`, { width: W * 0.6 });
-    if (shop.panNumber) doc.text(`PAN: ${shop.panNumber}`, { width: W * 0.6 });
+    if (id) doc.text(`${id.label}: ${id.value}`, { width: W * 0.6 });
+    // PAN is an Indian tax id — a Kenyan shop files with its KRA PIN instead.
+    if (shop.panNumber && !kes) doc.text(`PAN: ${shop.panNumber}`, { width: W * 0.6 });
     const leftEnd = doc.y;
 
     doc.font('Helvetica-Bold').fontSize(20).fillColor('#17251d').text(es ? 'FACTURA SIMPLIFICADA' : shop.gstEnabled ? 'TAX INVOICE' : 'INVOICE', L + W * 0.6, 40, { width: W * 0.4, align: 'right' });
@@ -95,16 +98,24 @@ async function buildInvoicePdf({ shop, invoice }) {
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#17251d').text(invoice.customerName || 'Walk-in Customer', L, y + 12);
     doc.font('Helvetica').fontSize(9).fillColor(MUTED);
     if (invoice.customerPhone) doc.text(`Ph: ${invoice.customerPhone}`, L);
+    // Kenya: the buyer's KRA PIN is what makes a B2B sale a creditable VAT
+    // invoice, so it goes under the buyer's name (India prints nothing here —
+    // its GSTIN never made it onto this block either).
+    if (kes && invoice.customerKraPin) doc.text(`KRA PIN: ${invoice.customerKraPin}`, L);
     y = doc.y + 14;
 
     // ---- items table ----
+    // HSN codes are India's goods-classification codes — a Kenyan VAT invoice
+    // has no equivalent column, so it is dropped (the name column simply takes
+    // the space back).
+    const showHsn = !kes;
     const cols = [
       { k: 'n', label: '#', w: 22, align: 'left' },
-      { k: 'name', label: 'Item', w: W - 22 - 62 - 48 - 70 - 48 - 80, align: 'left' },
-      { k: 'hsn', label: 'HSN', w: 62, align: 'left' },
+      { k: 'name', label: 'Item', w: W - 22 - 62 * (showHsn ? 1 : 0) - 48 - 70 - 48 - 80, align: 'left' },
+      ...(showHsn ? [{ k: 'hsn', label: 'HSN', w: 62, align: 'left' }] : []),
       { k: 'qty', label: 'Qty', w: 48, align: 'right' },
       { k: 'rate', label: 'Rate', w: 70, align: 'right' },
-      { k: 'gst', label: es ? 'IVA' : 'GST', w: 48, align: 'right' },
+      { k: 'gst', label: w.line, w: 48, align: 'right' },
       { k: 'amt', label: 'Amount', w: 80, align: 'right' },
     ];
     const drawHeader = (yy) => {
@@ -170,12 +181,14 @@ async function buildInvoicePdf({ shop, invoice }) {
     trow('Subtotal', money(invoice.subtotal));
     if (invoice.discountAmount > 0) trow(invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount', `- ${money(invoice.discountAmount)}`);
     if (shop.gstEnabled && invoice.taxAmount > 0) {
-      if (es) {
-        trow('IVA (incl.)', money(invoice.taxAmount));
-      } else {
+      // Tax-inclusive prices: this is a breakup of tax already inside the
+      // total, not an addition. India splits CGST/SGST; Spain/Kenya one line.
+      if (w.split) {
         const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
         trow('CGST (incl.)', money(half));
         trow('SGST (incl.)', money(invoice.taxAmount - half));
+      } else {
+        trow(w.total, money(invoice.taxAmount));
       }
     }
     if (invoice.loyaltyDiscount > 0) trow(`Loyalty (${invoice.pointsRedeemed} pts)`, `- ${money(invoice.loyaltyDiscount)}`);
@@ -192,7 +205,12 @@ async function buildInvoicePdf({ shop, invoice }) {
     // left column beside totals
     let ly = y;
     doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('AMOUNT IN WORDS', L, ly);
-    doc.font('Helvetica').fontSize(9).fillColor('#17251d').text(`${sym === 'Rs.' ? 'Rupees' : shop.currencyCode} ${amountInWords(payable)}`, L, ly + 11, { width: W * 0.5 });
+    // amountInWords() speaks lakh/crore (Indian numbering). For KES the
+    // number is written as-is with the currency name — a Kenyan invoice that
+    // said "Lakh" would be nonsense, and rewriting the algorithm for a
+    // Phase-1 localisation is out of scope.
+    const wordsCurrency = sym === 'Rs.' ? 'Rupees' : kes ? 'Shillings' : shop.currencyCode;
+    doc.font('Helvetica').fontSize(9).fillColor('#17251d').text(`${wordsCurrency} ${kes ? payable.toFixed(2) : amountInWords(payable)}`, L, ly + 11, { width: W * 0.5 });
     ly = doc.y + 8;
     if (qrPng) {
       doc.image(qrPng, L, ly, { width: 76 });

@@ -13,7 +13,9 @@ test.before(async () => {
   assert.equal(reg.status, 201, JSON.stringify(reg.data));
   const login = await admin.post('/api/auth/login', { email: 'o@example.com', password: PW });
   assert.equal(login.status, 200, JSON.stringify(login.data));
-  const s = await admin.post('/api/settings', { shopName: 'Test Shop', address1: '1 Main St', gstEnabled: true, upiId: 'shop@okbank' });
+  // This suite models an INDIAN shop (GSTIN, UPI, HSN everywhere below) —
+  // the currency is now explicit because a new shop defaults to KES.
+  const s = await admin.post('/api/settings', { shopName: 'Test Shop', address1: '1 Main St', currencyCode: 'INR', gstEnabled: true, upiId: 'shop@okbank' });
   assert.equal(s.status, 201, JSON.stringify(s.data));
 });
 test.after(() => srv?.stop());

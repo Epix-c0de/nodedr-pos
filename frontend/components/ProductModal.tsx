@@ -24,6 +24,7 @@ import { generateEan13 } from "@/lib/barcode";
 import type { TranslationKey } from "@/lib/i18n";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { GENERIC_PRODUCT_CATEGORIES, GST_RATES, UQC_UNITS } from "@/lib/masters";
+import { usesKenyanInvoices, TAX_CLASSES } from "@/lib/region";
 import { productCategoryKey, unitNameKey } from "@/lib/enumLabels";
 import type { Product } from "@/lib/types";
 import { queryKeys } from "@/lib/queryKeys";
@@ -41,6 +42,9 @@ function buildProductSchema(t: TranslateFn) {
     purchasePrice: z.number().min(0, t("productModal.errMin0")),
     sellingPrice: z.number().min(0, t("productModal.errMin0")),
     taxRate: z.number().min(0).max(100),
+    // Kenya VAT class (see lib/region.js) — STANDARD is the default and the
+    // only class the rate field applies to.
+    taxClass: z.enum(TAX_CLASSES),
     discountType: z.enum(["percent", "amount"]).nullable(),
     discountValue: z.number().min(0, t("productModal.errMin0")),
     stock: z.number().min(0, t("productModal.errMin0")),
@@ -103,6 +107,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
       purchasePrice: product?.purchasePrice ?? 0,
       sellingPrice: product?.sellingPrice ?? 0,
       taxRate: product?.taxRate ?? shop?.defaultTaxRate ?? 0,
+      taxClass: (product?.taxClass as (typeof TAX_CLASSES)[number]) ?? "STANDARD",
       discountType: product?.discountType ?? null,
       discountValue: product?.discountValue ?? 0,
       stock: product?.stock ?? 0,
@@ -147,7 +152,11 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
   }
 
   const gst = shop?.gstEnabled;
+  // Kenya: no HSN codes (India's goods classification) and no GST slabs —
+  // instead the VAT class decides whether the line carries output tax.
+  const isKes = usesKenyanInvoices(shop);
   const taxRate = useWatch({ control, name: "taxRate" });
+  const taxClass = useWatch({ control, name: "taxClass" });
   const hsnValue = useWatch({ control, name: "hsn" });
   const barcodeValue = useWatch({ control, name: "barcode" });
   const nameValue = useWatch({ control, name: "name" });
@@ -268,7 +277,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
             <Field label={t("productModal.category")} list="category-options" {...register("category")} />
             <Select label={t("productModal.unit")} options={unitOptions} {...register("unit")} />
           </div>
-          {gst && <Field label={t("productModal.hsn")} list="hsn-options" {...register("hsn")} />}
+          {gst && !isKes && <Field label={t("productModal.hsn")} list="hsn-options" {...register("hsn")} />}
           <datalist id="category-options">
             {categoryOptions.map((c) => (
               <option key={c} value={c} />
@@ -341,16 +350,19 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
             />
             {gst && (
               <Field
-                label={t("productModal.gstRate")}
+                label={isKes ? t("productModal.vatRate") : t("productModal.gstRate")}
                 type="number"
                 min={0}
                 step="0.01"
+                // Only a STANDARD supply carries a rate — zero-rated, exempt
+                // and non-VAT lines charge 0 whatever this says (region.js).
+                disabled={isKes && taxClass !== "STANDARD"}
                 error={errors.taxRate?.message}
                 {...register("taxRate", { valueAsNumber: true })}
               />
             )}
           </div>
-          {gst && (
+          {gst && !isKes && (
             <div className="flex flex-wrap gap-1.5">
               {GST_RATES.map((rate) => (
                 <button
@@ -367,6 +379,18 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
                 </button>
               ))}
             </div>
+          )}
+          {gst && isKes && (
+            <Select
+              label={t("productModal.taxClass")}
+              options={[
+                { value: "STANDARD", label: t("productModal.taxClassStandard") },
+                { value: "ZERO_RATED", label: t("productModal.taxClassZeroRated") },
+                { value: "EXEMPT", label: t("productModal.taxClassExempt") },
+                { value: "NONE", label: t("productModal.taxClassNone") },
+              ]}
+              {...register("taxClass")}
+            />
           )}
 
           {shop?.serialTracking && (

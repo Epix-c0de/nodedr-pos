@@ -29,6 +29,15 @@ services:
       # Public address used in receipt/portal links and the External API's receiptUrl
       # (defaults to the address the request arrived on).
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
+      # M-Pesa STK push (Kenya): how long an unanswered prompt stays billable
+      # before the till marks it EXPIRED. The callback URL derives from
+      # PUBLIC_BASE_URL, which must be https and internet-reachable for
+      # Safaricom to deliver it (see .env.example).
+      MPESA_PENDING_TTL_SECONDS: "${MPESA_PENDING_TTL_SECONDS:-180}"
+      # Reports bucket sales into days by server-local time, so the container
+      # must run in the shop's zone or "today" drifts. Default matches the
+      # Kenya-first build; override TZ in .env for a shop elsewhere.
+      TZ: "${TZ:-Africa/Nairobi}"
       # Spain VERI*FACTU (Settings > VERI*FACTU). The producer identifier is a legal fact only the software
       # producer can supply; leave it unset and Settings reports exactly what is missing. See docs/verifactu.md.
       VERIFACTU_PRODUCER_ID: "${VERIFACTU_PRODUCER_ID:-}"

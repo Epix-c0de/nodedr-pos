@@ -16,6 +16,14 @@ const ZERO_DECIMAL = new Set(['JPY', 'KRW', 'VND']);
 const toMinor = (amount, currency) => (ZERO_DECIMAL.has(currency) ? Math.round(amount) : Math.round(amount * 100));
 const fromMinor = (minor, currency) => (ZERO_DECIMAL.has(currency) ? minor : minor / 100);
 
+// Test-only driver: TERMINAL_DRIVER=fake (set by tests through startServer's
+// extraEnv, and impossible outside NODE_ENV='test') encodes the outcome in
+// the payment id — `fake:<STATUS>:<amount>` — so suites can script card
+// results (exact charge, shortfall, overcharge, pending) with no network and
+// no provider credentials. No-op everywhere else.
+const FAKE = process.env.TERMINAL_DRIVER === 'fake' && process.env.NODE_ENV === 'test';
+const FAKE_ID = /^fake:(PAID|PENDING|FAILED|CANCELED):(\d+(?:\.\d+)?)$/;
+
 async function loadConfig() {
   const settings = await getSettings();
   if (!settings || settings.terminalProvider === 'none') {
@@ -43,6 +51,10 @@ const squareHeaders = (cfg) => ({ Authorization: `Bearer ${cfg.secret}`, 'Conten
 
 // Start a charge on the reader. Returns { provider, id } — poll getStatus(id).
 async function startCharge({ amount, reference }) {
+  if (FAKE) {
+    if (!(amount > 0)) throw httpError('Amount must be greater than zero', 400);
+    return { provider: 'fake', id: `fake:PAID:${amount}` };
+  }
   const { provider, cfg, currency } = await loadConfig();
   const minor = toMinor(amount, currency);
   if (!(minor > 0)) throw httpError('Amount must be greater than zero', 400);
@@ -79,6 +91,11 @@ async function startCharge({ amount, reference }) {
 
 // -> { status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED', amount, currency }
 async function getStatus(id) {
+  if (FAKE) {
+    const m = FAKE_ID.exec(String(id));
+    if (!m) throw httpError('Unknown fake payment', 404);
+    return { status: m[1], amount: Number(m[2]), currency: 'KES' };
+  }
   const { provider, cfg, currency } = await loadConfig();
   if (provider === 'stripe') {
     const pi = await http(`https://api.stripe.com/v1/payment_intents/${encodeURIComponent(id)}`, { headers: stripeHeaders(cfg) });
@@ -92,6 +109,7 @@ async function getStatus(id) {
 }
 
 async function cancel(id) {
+  if (FAKE) return;
   const { provider, cfg } = await loadConfig();
   if (provider === 'stripe') {
     await http(`https://api.stripe.com/v1/terminal/readers/${encodeURIComponent(cfg.readerId)}/cancel_action`, { method: 'POST', headers: stripeHeaders(cfg), body: '' });

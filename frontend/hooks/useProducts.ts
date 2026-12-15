@@ -15,6 +15,8 @@ export interface ProductInput {
   purchasePrice: number;
   sellingPrice: number;
   taxRate: number;
+  // Kenya VAT class: "STANDARD" | "ZERO_RATED" | "EXEMPT" | "NONE".
+  taxClass?: string;
   discountType?: "percent" | "amount" | null;
   discountValue?: number;
   stock: number;

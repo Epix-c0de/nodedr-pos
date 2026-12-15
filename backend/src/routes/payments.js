@@ -11,7 +11,7 @@ const { receiptUrl } = require('../lib/publicLink');
 
 const { getSettings } = require('../lib/settings');
 const { publicBaseUrl } = require('../lib/http');
-const { withCountryPrefix } = require('../lib/region');
+const { withCountryPrefix, supportsUpi } = require('../lib/region');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -19,6 +19,9 @@ router.use(requireAuth);
 // amount; the POS renders it as a QR the customer scans.
 router.get('/upi', async (req, res) => {
   const shop = await getSettings();
+  // UPI is an Indian rail (NPCI) — a Kenyan shop has no VPA to receive on,
+  // so the QR is refused rather than built from a stale upiId.
+  if (!supportsUpi(shop)) return res.status(409).json({ error: 'UPI payments are not available for this shop' });
   if (!shop?.upiId) return res.status(409).json({ error: 'Add your UPI id in Settings > Payments first' });
   const amount = Number(req.query.amount);
   if (!(amount > 0) || amount > 10_000_000) return res.status(400).json({ error: 'Invalid amount' });

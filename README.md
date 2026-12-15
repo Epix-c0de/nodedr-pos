@@ -113,11 +113,12 @@ your own in `.env` on a public server). To update by hand instead:
 ### First launch
 
 1. **Create the admin account** (name, e-mail, password — keep it safe).
-2. **Shop details:** name, address, currency, and your GST number if you charge GST.
+2. **Shop details:** name, address, currency (KES by default), and your KRA PIN
+   if you charge VAT (GSTIN if you charge GST in India).
 3. You land on the dashboard. Next, in this order:
    - **Inventory → Add product** (or **Bulk import** a CSV/Excel file).
    - **Settings → Invoice & signature** — pick the bill style and upload your authorised signature.
-   - **Settings → Payments** — add your UPI id to show a QR at checkout.
+   - **Settings → Payments** — add your UPI id to show a QR at checkout (India only).
    - **POS Checkout** — scan or search products and sell.
 4. *Optional:* **Settings → Features** — turn on **IMEI / serial numbers & warranty** if you sell phones, laptops or appliances.
    It is **off by default**; when on, the IMEI is asked **when you sell** a product (nothing is entered into stock beforehand).
@@ -246,6 +247,7 @@ All tutorial screenshots are in [`docs/screenshots/`](docs/screenshots/):
 - [Hardware setup](#hardware-setup)
 - [Customer display](#customer-display-phone-tablet-or-second-screen)
 - [Reference data & validation](#reference-data--validation)
+- [Kenyan shops (KES)](#kenyan-shops-kes)
 - [Customer dues ("udhaar")](#customer-dues-udhaar)
 - [Returns & exchanges](#returns--exchanges)
 - [Updating](#updating)
@@ -335,10 +337,14 @@ Security review: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
   toast instead of blocking the register. No USB scanner? Scan barcodes
   and QR codes from a phone/tablet camera instead — see
   [Camera barcode & QR scanning](#camera-barcode--qr-scanning).
-- **GST / tax** — per-product GST rates with HSN/SAC codes. The price you
-  enter is treated as MRP (GST-inclusive, as required by law) — GST is
-  never added on top of it, only broken out as CGST/SGST on the receipt for
-  compliance, alongside your GSTIN. Toggle GST on/off in settings.
+- **Tax (GST in India, VAT in Kenya)** — per-product tax rates chosen by
+  region: GST slabs with HSN/SAC codes in India, VAT classes in Kenya
+  (standard 16%, zero-rated, exempt, non-VAT — only *standard* carries a
+  rate). The price you enter is treated as MRP (tax-inclusive, as required
+  by law) — tax is never added on top of it, only broken out on the receipt
+  for compliance (CGST/SGST in India, a single VAT line in Kenya), alongside
+  your GSTIN or KRA PIN. Toggle tax on/off in settings. See
+  [Kenyan shops (KES)](#kenyan-shops-kes).
 - **Discounts** — percentage or flat-amount discount per sale (applied
   correctly across mixed tax rates), *and* a standing per-product discount
   % you can set once in Inventory that applies automatically every time
@@ -367,8 +373,8 @@ Security review: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
   shop's counter machine also runs it unmodified on any VPS/cloud
   provider, if you'd rather manage it remotely or across locations. See
   [Where to run it](#where-to-run-it).
-- **Multi-currency** — over 20 major currencies (₹ INR, $ USD, € EUR, £ GBP, HK$ HKD,
-  and more), switchable in settings; the symbol flows through the whole app
+- **Multi-currency** — over 20 major currencies (KSh KES, ₹ INR, $ USD, € EUR, £ GBP,
+  HK$ HKD, and more), switchable in settings; the symbol flows through the whole app
   and onto receipts. One source of truth on the backend
   ([`backend/src/lib/currency.js`](backend/src/lib/currency.js)) so
   onboarding and settings can never drift apart.
@@ -376,10 +382,12 @@ Security review: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
   valid EAN-13 in one click and print or download a label as a PNG or JPG,
   no internet or external barcode service involved. See
   [Barcode & QR label generator](#barcode--qr-label-generator).
-- **GST/PAN validation & reference data** — live format validation for GSTIN
-  and PAN, GST state-code decoding, quick-select GST rate slabs, and a
+- **Tax-ID validation & reference data** — live format validation for GSTIN
+  and PAN (India) and the KRA PIN (Kenya), GST state-code decoding,
+  quick-select GST rate slabs, and a
   per-product unit (UQC). Optionally import the official HSN/SAC/PIN/IFSC
-  CSVs for autocomplete and address/bank lookups. See
+  CSVs for autocomplete and address/bank lookups (an India-only tab; Kenyan
+  shops don't see it). See
   [Reference data & validation](#reference-data--validation).
 - **Works on phones and tablets** — the nav collapses to a slide-out drawer
   below desktop width, so the register is fully usable from a counter
@@ -387,7 +395,8 @@ Security review: [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
 - **Customers** — a directory with visit counts, total spend, and loyalty
   balances.
 - **Customizable receipts** — set a header and footer; the thermal receipt
-  renders your branding, GST breakdown, discounts, and loyalty summary.
+  renders your branding, the tax breakdown (CGST/SGST or one VAT line),
+  discounts, and loyalty summary.
 - **Multiple payment methods** — Cash (with change calculation), UPI, Card.
 - **Staff accounts & roles** — an admin plus any number of cashier logins;
   admins manage staff and settings, cashiers run the register.
@@ -851,7 +860,8 @@ text on the receipt matters, since both render full Unicode.
 ### Receipt layout
 
 Both the print view and the PDF share the same data: shop header/footer,
-GST/CGST/SGST breakdown, discount, and loyalty summary, driven by your
+tax breakdown (CGST/SGST in India, a single VAT line in Kenya), discount,
+and loyalty summary, driven by your
 settings. The HTML template lives in
 [`backend/src/lib/receipt.js`](backend/src/lib/receipt.js) (`buildReceiptHtml`)
 and the PDF renderer in [`backend/src/lib/pdf.js`](backend/src/lib/pdf.js)
@@ -893,9 +903,10 @@ by law — so CGST/SGST are a breakup of tax already inside that price, not
 an addition to it: Subtotal is the MRP total, and GRAND TOTAL is Subtotal
 minus discounts, full stop.
 
-The header, footer, currency, GSTIN, and whether the GST breakdown shows are
-all driven by your settings, so this layout adapts to how you configure the
-shop.
+The header, footer, currency, GSTIN/KRA PIN, and whether the tax breakdown
+shows are all driven by your settings, so this layout adapts to how you
+configure the shop. (The example above is an Indian shop; a Kenyan shop
+prints `KRA PIN: P051234567X`, one `VAT (incl.)` line, and `KSh` amounts.)
 
 ## Customer display (phone, tablet or second screen)
 
@@ -937,7 +948,9 @@ reference data used across the app's forms:
 
 These are **structural/format checks only** (regex, not the GSTIN checksum
 digit algorithm) — deliberately advisory rather than hard validation, so a
-real GSTIN/PAN is never rejected by a subtly wrong client-side rule.
+real GSTIN/PAN is never rejected by a subtly wrong client-side rule. The
+KRA PIN check is the same kind of structural test (11 characters: a letter,
+9 digits, a check letter) — see [Kenyan shops (KES)](#kenyan-shops-kes).
 
 ### Bulk data (admin-imported CSV)
 
@@ -975,6 +988,58 @@ Each product has an optional **Unit** (e.g. `KGS`, `PCS`, `BOX`, from the
 standard GST Unit Quantity Codes). It's snapshotted onto each invoice line
 at sale time — same pattern as `name`/`taxRate` — so it shows on receipts
 ("3 KGS") and doesn't change retroactively if you edit the product later.
+
+## Kenyan shops (KES)
+
+This build ships **Kenya-first**: a new shop starts in shillings and files
+VAT. Every regional rule lives in two mirrored files —
+[`backend/src/lib/region.js`](backend/src/lib/region.js) (server, the only
+source of truth) and [`frontend/lib/region.ts`](frontend/lib/region.ts)
+(presentation) — and is keyed on the shop's currency, so Indian and Spanish
+shops behave exactly as before.
+
+What a KES shop gets:
+
+- **Currency & time** — onboarding defaults to **KES / KSh** (any other
+  currency is still one dropdown away) and the Docker stack defaults to
+  `TZ=Africa/Nairobi`, so "today" in reports is a Nairobi day (override
+  `TZ` in `.env` if your shop is elsewhere).
+- **VAT instead of GST** — receipts and PDFs print one **VAT** line (never
+  CGST/SGST), backed out of the tax-inclusive price exactly like GST is in
+  India. The tax summary export adds a **VAT class** column.
+- **VAT classes per product** — *standard (16%)*, *zero-rated (0%)*,
+  *exempt (0%)* and *not a VAT supply*. Only *standard* carries the rate
+  field; the class always wins over the stored rate, so an old 16% on a
+  zero-rated line charges nothing. (KRA's 8% rate was abolished on
+  1 July 2023, so it isn't offered.)
+- **KRA PIN** — replaces GSTIN/PAN on the shop, customers, suppliers and
+  the buyer block of an invoice. Validation is **structural only**: 11
+  characters, a letter, 9 digits, a final letter (`P051234567X`). KRA does
+  not publish a check-digit algorithm, so the app never rejects a PIN it
+  can't verify — have a human confirm PINs before filing.
+- **Kenyan phone formats** — `0712 345 678`, `0712345678`, `712345678`,
+  `+254712345678` and `254712345678` all canonicalise to one customer
+  record (`254712345678`); a number we can't interpret is kept as typed,
+  never dropped.
+- **M-Pesa STK push** — enter the Daraja consumer key/secret, shortcode and
+  Lipa passkey under **Settings → Payments** (AES-GCM encrypted, never
+  returned to the browser), choose **M-Pesa** at checkout, and the customer
+  gets a prompt on their phone for the exact bill (plus any old due being
+  cleared). Only Safaricom's server-to-server callback can mark a payment
+  paid: it must carry the exact amount, each payment funds exactly one bill,
+  replays are no-ops, and a prompt nobody answers expires after 3 minutes.
+  The callback must be **https and internet-reachable**, so set
+  `PUBLIC_BASE_URL` (see `.env.example`) before enabling it. Region-gated:
+  non-KES shops get 409 and no button.
+- **India-only surfaces are gone (and refused server-side)** — no UPI
+  button (`GET /api/payments/upi` returns 409 and a `paymentMethod: "UPI"`
+  checkout is refused with 400), no GSTR-1 exports (`403`), no
+  **Reference Data** tab (HSN/SAC/PIN/IFSC), no VERI\*FACTU tab (Spain
+  only). Website orders paid online still settle normally — that path never
+  went through UPI.
+
+The KRA eTIMS integration (electronic tax register) is planned but **not
+part of this release**; see `docs/ROADMAP.md`.
 
 ## Customer dues ("udhaar")
 
@@ -1150,7 +1215,7 @@ All endpoints are under `/api` and reached through the frontend proxy at
 | `POST /auth/login` / `/logout`  | Session management                        |
 | `POST /auth/change-password`    | Change your own password                  |
 | `GET/POST/PUT /auth/users`      | Staff account management (**admin only**) |
-| `GET/POST/PUT /settings`        | Company/currency/GST/loyalty/receipt config (PUT is **admin only**) |
+| `GET/POST/PUT /settings`        | Company/currency/tax (GSTIN or KRA PIN)/loyalty/receipt config (PUT is **admin only**) |
 | `GET/POST/PUT/DELETE /products` | Catalog CRUD, `+/barcode/:code`, `/low-stock` |
 | `GET/POST/PUT /customers`       | Customer directory, `+/phone/:phone` lookup, `+/top-loyalty` ranking |
 | `POST /customers/:id/settle-due`, `GET /customers/:id/due-payments` | Record / list payments against a customer's due balance |
@@ -1167,6 +1232,8 @@ All endpoints are under `/api` and reached through the frontend proxy at
 | `POST /masters/pincodes/import`, `GET /masters/pincodes/:code` | Import (**admin only**) / look up a PIN code |
 | `POST /masters/ifsc/import`, `GET /masters/ifsc/:code` | Import (**admin only**) / look up an IFSC code |
 | `GET/POST/PUT/DELETE /api-keys`  | Manage External Stock API credentials (**admin only**, step-up password confirm) — see below |
+| `POST /payments/mpesa/initiate`, `GET /payments/mpesa/status/:id`, `GET/PUT /payments/mpesa-config` | M-Pesa STK push (KES only) — start a prompt, poll it, manage Daraja credentials (**config is admin only, step-up password confirm**; secrets are encrypted and never returned) |
+| `POST /payments/mpesa/callback`  | **Public** (no session): Safaricom posts the STK result here; only it can mark a payment PAID, and only for the exact amount it asked for |
 
 ## External Stock API (e-commerce integration)
 

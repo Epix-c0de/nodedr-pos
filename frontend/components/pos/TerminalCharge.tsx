@@ -11,16 +11,19 @@ import { usePoller } from "@/hooks/usePoller";
 // Square) and polls until the customer has tapped/inserted. The resulting
 // payment id is sent with the sale; the server re-verifies it with the
 // provider before accepting it, so a tampered id cannot fake a card payment.
+// `paid` carries the amount the reader actually collected — the parent
+// derives id validity from it, so an edit of the bill invalidates the id
+// without any effect doing setState (see pos/page.tsx).
 export function TerminalCharge({
   amount,
   reference,
-  paymentId,
+  paid,
   onPaid,
 }: {
   amount: number;
   reference: string;
-  paymentId: string | null;
-  onPaid: (id: string | null) => void;
+  paid: { id: string; amount: number } | null;
+  onPaid: (p: { id: string; amount: number } | null) => void;
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<"idle" | "waiting" | "failed">("idle");
@@ -39,7 +42,7 @@ export function TerminalCharge({
         if (s.status === "PAID") {
           poller.stop();
           setState("idle");
-          onPaid(id);
+          onPaid({ id, amount });
         } else if (s.status === "FAILED" || s.status === "CANCELED") {
           poller.stop();
           setState("failed");
@@ -58,7 +61,10 @@ export function TerminalCharge({
     setState("idle");
   }
 
-  if (paymentId) {
+  // Success only while the id matches the amount on screen — the server
+  // refuses a mismatch anyway, but the till must not show "received" for a
+  // charge that no longer covers this bill.
+  if (paid && paid.amount === amount) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm font-medium text-success">
         <CreditCard className="h-4 w-4" aria-hidden="true" /> {t("terminal.received")}

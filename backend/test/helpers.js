@@ -20,7 +20,11 @@ async function startServer(_portHint, extraEnv = {}) {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodedr-test-'));
   const env = { ...process.env, DATABASE_URL: `file:${path.join(dir, 't.db')}`, PORT: String(port), JWT_SECRET: 'test-secret-test-secret-test-secret', NODE_ENV: 'test', ...extraEnv };
-  execFileSync(process.execPath, ['node_modules/.bin/prisma', 'migrate', 'deploy'], { env, cwd: path.join(__dirname, '..'), stdio: 'pipe' });
+  // Prisma's .bin shim is a POSIX shell script on Windows (Unix gets a JS
+  // symlink), so `node .bin/prisma` parses sh as JS and every server suite
+  // dies in this hook. Invoke the CLI's real entry point instead — same
+  // bytes on every platform.
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], { env, cwd: path.join(__dirname, '..'), stdio: 'pipe' });
   const child = spawn(process.execPath, ['src/server.js'], { env, cwd: path.join(__dirname, '..'), stdio: 'pipe' });
   let log = '';
   child.stdout.on('data', (d) => (log += d));
@@ -37,9 +41,22 @@ async function startServer(_portHint, extraEnv = {}) {
     base,
     dbPath: path.join(dir, 't.db'),
     log: () => log,
-    stop: () => {
+    stop: async () => {
+      const exited = new Promise((r) => child.once('exit', r));
       child.kill();
-      fs.rmSync(dir, { recursive: true, force: true });
+      await exited;
+      // Windows keeps the SQLite file locked for a moment after the process
+      // dies, so rmSync there needs a beat (and a couple of retries); on
+      // Linux this succeeds first try.
+      for (let i = 0; ; i++) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+          break;
+        } catch (err) {
+          if (i >= 10) throw err;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
     },
   };
 }

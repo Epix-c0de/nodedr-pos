@@ -6,6 +6,8 @@ const { checkoutSchema, performCheckout } = require('../lib/checkout');
 
 const { invoiceFor } = require('../lib/serialize');
 const { csvCell } = require('../lib/format');
+const { getSettings } = require('../lib/settings');
+const { supportsUpi } = require('../lib/region');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -17,6 +19,15 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
   const body = parsed.data;
+
+  // UPI is India's NPCI rail — the button is hidden for other regions in the
+  // UI, and refused here too so a stale tab or a scripted client can't book
+  // a Kenyan (or Spanish) sale as paid-by-UPI. Orders handed over from the
+  // website go through lib/orders.js, not this route, so an online payment
+  // already taken elsewhere is unaffected.
+  if (body.paymentMethod === 'UPI' && !supportsUpi(await getSettings())) {
+    return res.status(400).json({ error: 'UPI payments are not available for this shop' });
+  }
 
   // Step-up re-auth: only a bill that actually returns/refunds something
   // needs the password re-confirmed — the overwhelming majority of

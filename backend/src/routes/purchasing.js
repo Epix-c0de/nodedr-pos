@@ -33,6 +33,8 @@ const supplierSchema = z.object({
   email: z.string().trim().max(200).optional().or(z.literal('')),
   address: z.string().trim().max(300).optional().or(z.literal('')),
   gstin: z.string().trim().max(20).optional().or(z.literal('')),
+  // Kenya: the supplier's KRA PIN (purchase orders / supplier records).
+  kraPin: z.string().trim().toUpperCase().max(20).optional().or(z.literal('')),
   notes: z.string().trim().max(500).optional().or(z.literal('')),
 });
 router.get('/suppliers', wrap(async (req, res) => res.json(await prisma.supplier.findMany({ orderBy: { name: 'asc' } }))));

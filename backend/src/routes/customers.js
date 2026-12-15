@@ -6,6 +6,8 @@ const { makePortalToken } = require('../lib/publicLink');
 const { round2 } = require('../lib/pricing');
 
 const { publicBaseUrl, httpError } = require('../lib/http');
+const { getSettings } = require('../lib/settings');
+const { normalizePhone, isValidKraPin } = require('../lib/region');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -14,13 +16,43 @@ const customerSchema = z.object({
   phone: z.string().trim().min(3).max(30),
   email: z.string().trim().max(200).optional().or(z.literal('')),
   gstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
+  // Kenya: the buyer's KRA PIN, printed on B2B VAT invoices. Structural check
+  // only (see region.js) — same philosophy as the GSTIN rule above.
+  kraPin: z.string().trim().toUpperCase().max(20).optional().or(z.literal('')),
 });
+
+// A Kenyan number is stored once, canonically (2547XXXXXXXX), so the same
+// person is one record whether the cashier types 0712 345 678, 712345678 or
+// +254712345678. Other regions keep numbers exactly as entered.
+async function canonicalPhone(raw) {
+  const settings = await getSettings();
+  const norm = normalizePhone(settings?.currencyCode, raw);
+  // The raw form is kept as a fallback so rows written before this rule (or
+  // typed with a stray character) are still found.
+  return { phone: norm, candidates: [...new Set([norm, raw].filter(Boolean))] };
+}
+
+function kraPinError(data) {
+  if (data.kraPin && !isValidKraPin(data.kraPin)) {
+    return 'KRA PIN must be 11 characters: a letter, 9 digits and a check letter (e.g. P051234567X)';
+  }
+  return null;
+}
 
 // GET /api/customers?q=search
 router.get('/', async (req, res) => {
   const q = (req.query.q || '').toString().trim();
+  let where;
+  if (q) {
+    const or = [{ name: { contains: q } }, { phone: { contains: q } }];
+    // Searching "0712 345 678" must also hit the canonical "254712345678".
+    const { candidates } = await canonicalPhone(q);
+    const expanded = candidates.find((c) => c !== q);
+    if (expanded) or.push({ phone: { contains: expanded } });
+    where = { OR: or };
+  }
   const customers = await prisma.customer.findMany({
-    where: q ? { OR: [{ name: { contains: q } }, { phone: { contains: q } }] } : undefined,
+    where,
     orderBy: { createdAt: 'desc' },
     take: 500,
   });
@@ -67,7 +99,9 @@ router.get('/top-due', async (req, res) => {
 
 // GET /api/customers/phone/:phone — POS lookup for loyalty
 router.get('/phone/:phone', async (req, res) => {
-  const customer = await prisma.customer.findUnique({ where: { phone: req.params.phone } });
+  const raw = String(req.params.phone);
+  const { candidates } = await canonicalPhone(raw);
+  const customer = await prisma.customer.findFirst({ where: { phone: { in: candidates } } });
   if (!customer) return res.status(404).json({ error: 'Customer not found' });
   res.json(customer);
 });
@@ -108,10 +142,14 @@ router.post('/', requirePerm('customers'), async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
-  const existing = await prisma.customer.findUnique({ where: { phone: parsed.data.phone } });
+  const pinErr = kraPinError(parsed.data);
+  if (pinErr) return res.status(400).json({ error: pinErr });
+
+  const { phone, candidates } = await canonicalPhone(parsed.data.phone);
+  const existing = await prisma.customer.findFirst({ where: { phone: { in: candidates } } });
   if (existing) return res.status(409).json({ error: 'A customer with that phone already exists', customer: existing });
 
-  const customer = await prisma.customer.create({ data: parsed.data });
+  const customer = await prisma.customer.create({ data: { ...parsed.data, phone } });
   res.status(201).json(customer);
 });
 
@@ -176,8 +214,12 @@ router.put('/:id', requirePerm('customers'), async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  const pinErr = kraPinError(parsed.data);
+  if (pinErr) return res.status(400).json({ error: pinErr });
+  const data = { ...parsed.data };
+  if (data.phone) data.phone = (await canonicalPhone(data.phone)).phone;
   try {
-    const customer = await prisma.customer.update({ where: { id }, data: parsed.data });
+    const customer = await prisma.customer.update({ where: { id }, data });
     res.json(customer);
   } catch {
     res.status(404).json({ error: 'Customer not found' });

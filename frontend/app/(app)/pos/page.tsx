@@ -28,8 +28,10 @@ import { SerialPrompt } from "@/components/pos/SerialPrompt";
 import { UpiQr } from "@/components/pos/UpiQr";
 import { CustomerDisplayLink } from "@/components/pos/CustomerDisplayLink";
 import { TerminalCharge } from "@/components/pos/TerminalCharge";
+import { MpesaPrompt } from "@/components/pos/MpesaPrompt";
 import { ShareActions } from "@/components/pos/ShareActions";
 import { paymentMethodKey } from "@/lib/enumLabels";
+import { supportsUpi, supportsMpesa, usesKenyanInvoices, taxRateFor } from "@/lib/region";
 import type { CartItem, Customer, Invoice, PaymentMethod, Product } from "@/lib/types";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { settleBill } from "@/lib/settle";
@@ -47,6 +49,9 @@ export default function PosPage() {
   const queryClient = useQueryClient();
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  // Kenya (KES): one VAT line instead of CGST/SGST, KRA PIN instead of GSTIN,
+  // no UPI — see lib/region.js. India and Spain are untouched.
+  const isKes = usesKenyanInvoices(shop);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -58,6 +63,10 @@ export default function PosPage() {
   const [discountValue, setDiscountValue] = useState(0);
   const [pointsRedeemed, setPointsRedeemed] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
+  // M-Pesa STK push: id of the payment Safaricom's callback marked PAID,
+  // together with the amount it prompted for (sent with the sale; the server
+  // re-verifies it, like the card terminal's id).
+  const [mpesaPaid, setMpesaPaid] = useState<{ id: number; amount: number } | null>(null);
   const [upiUri, setUpiUri] = useState<string | null>(null);
   const [displayLinkOpen, setDisplayLinkOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -70,8 +79,11 @@ export default function PosPage() {
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const [gstin, setGstin] = useState("");
+  // Kenya: the buyer's KRA PIN (B2B VAT invoice) — the counterpart of the
+  // GSTIN field above; a KES shop shows this instead (see lib/region.js).
+  const [kraPin, setKraPin] = useState("");
   const [payCurrency, setPayCurrency] = useState("");
-  const [terminalPaymentId, setTerminalPaymentId] = useState<string | null>(null);
+  const [terminalPaid, setTerminalPaid] = useState<{ id: string; amount: number } | null>(null);
   const [scaleBusy, setScaleBusy] = useState<number | null>(null);
   const { data: fx } = useQuery({ queryKey: queryKeys.fx, queryFn: () => api.get<{ base: string; rates: Record<string, number> }>("/payments/fx"), staleTime: 60_000 });
   const fxCodes = Object.keys(fx?.rates ?? {});
@@ -108,6 +120,15 @@ export default function PosPage() {
     paymentMethod,
     amountPaid,
   });
+
+  // A terminal/M-Pesa id only pays for the exact amount it was charged for.
+  // The validity is derived, not patched up in an effect: the moment the
+  // bill moves away from what the reader/prompt collected, these go null on
+  // their own, so a stale id can never reach checkout and the prompt
+  // component shows its button again (undo the edit and it comes back — the
+  // payment itself is still unclaimed).
+  const terminalPaymentId = terminalPaid && terminalPaid.amount === collectTotal ? terminalPaid.id : null;
+  const mpesaPaymentId = mpesaPaid && mpesaPaid.amount === collectTotal ? mpesaPaid.id : null;
 
   const addToCart = useCallback(
     (product: Product, serial?: string) => {
@@ -203,14 +224,25 @@ export default function PosPage() {
     setPaymentMethod("CASH");
     setAmountPaid("");
     setGstin("");
+    setKraPin("");
     setPayCurrency("");
-    setTerminalPaymentId(null);
+    setTerminalPaid(null);
+    setMpesaPaid(null);
   };
 
   // A bill is submittable if it sells something, returns something, or
   // collects a previous due — the last case lets a customer walk in only to
   // pay off their udhaar, with no purchase, straight from the register.
   const canFinalize = cart.length > 0 || returnLines.length > 0 || dueToClear > 0;
+
+  // Which rails this region can take: UPI is India's NPCI rail, M-Pesa is
+  // Safaricom's Kenyan one — each hidden (and refused server-side) elsewhere.
+  const payMethods: PaymentMethod[] = supportsUpi(shop)
+    ? ["CASH", "UPI", "CARD"]
+    : supportsMpesa(shop)
+      ? ["CASH", "MPESA", "CARD"]
+      : ["CASH", "CARD"];
+  const payCols = payMethods.length === 3 ? "grid-cols-3" : "grid-cols-2";
 
   const finalizeSale = useCallback(async () => {
     if (!canFinalize || isCheckingOut) return;
@@ -242,8 +274,10 @@ export default function PosPage() {
           paymentMethod,
           amountPaid: paymentMethod === "CASH" ? (payCurrency && fxRate ? round2((Number(amountPaid) || 0) * fxRate) : Number(amountPaid) || 0) : 0,
           ...(gstin.trim() ? { customerGstin: gstin.trim().toUpperCase() } : {}),
+          ...(kraPin.trim() ? { customerKraPin: kraPin.trim().toUpperCase() } : {}),
           ...(payCurrency && fxRate ? { payCurrency } : {}),
           ...(terminalPaymentId ? { terminalPaymentId } : {}),
+          ...(mpesaPaymentId ? { mpesaPaymentId } : {}),
           duePaid: dueToClear,
           returns: returnsPayload,
           refundMode,
@@ -302,7 +336,7 @@ export default function PosPage() {
       setIsCheckingOut(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gstin, payCurrency, fxRate, terminalPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, t]);
+  }, [gstin, kraPin, payCurrency, fxRate, terminalPaymentId, mpesaPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, t]);
 
   useBarcodeScanner({
     onScan: handleScan,
@@ -523,7 +557,7 @@ export default function PosPage() {
                     <th className="py-2 pr-4">{t("pos.colItem")}</th>
                     <th className="py-2 pr-4">{t("pos.colQty")}</th>
                     <th className="py-2 pr-4 text-right">{t("pos.colPrice")}</th>
-                    {shop?.gstEnabled && <th className="py-2 pr-4 text-right">{t("pos.colGst")}</th>}
+                    {shop?.gstEnabled && <th className="py-2 pr-4 text-right">{isKes ? t("pos.colVat") : t("pos.colGst")}</th>}
                     <th className="py-2 pr-4 text-right">{t("pos.colTotal")}</th>
                     <th className="py-2" />
                   </tr>
@@ -598,7 +632,10 @@ export default function PosPage() {
                         )}
                       </td>
                       {shop?.gstEnabled && (
-                        <td className="py-2.5 pr-4 text-right text-foreground/50">{item.product.taxRate}%</td>
+                        // The rate actually charged: Kenya's VAT classes
+                        // (zero-rated/exempt) show 0 even when the product
+                        // stores a standard rate.
+                        <td className="py-2.5 pr-4 text-right text-foreground/50">{taxRateFor(item.product, shop)}%</td>
                       )}
                       <td className="py-2.5 pr-4 text-right font-medium text-foreground">
                         {money(effectivePrice(item.product) * item.quantity)}
@@ -647,8 +684,11 @@ export default function PosPage() {
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder={t("pos.walkIn")}
             />
-            {shop?.gstEnabled && (
+            {shop?.gstEnabled && !isKes && (
               <Field label={t("pos.customerGstin")} value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="22AAAAA0000A1Z5" />
+            )}
+            {shop?.gstEnabled && isKes && (
+              <Field label={t("pos.customerKraPin")} value={kraPin} maxLength={11} onChange={(e) => setKraPin(e.target.value.toUpperCase())} placeholder="P051234567X" />
             )}
           </Card>
 
@@ -744,14 +784,15 @@ export default function PosPage() {
             </div>
 
             <h2 className="mt-2 text-base font-semibold text-foreground">{t("pos.payment")}</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {(["CASH", "UPI", "CARD"] as PaymentMethod[]).map((m) => (
+            <div className={`grid gap-2 ${payCols}`}>
+              {payMethods.map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => {
                     setPaymentMethod(m);
-                    if (m !== "CARD") setTerminalPaymentId(null);
+                    if (m !== "CARD") setTerminalPaid(null);
+                    if (m !== "MPESA") setMpesaPaid(null);
                   }}
                   className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
                     paymentMethod === m
@@ -767,8 +808,11 @@ export default function PosPage() {
               ))}
             </div>
             {paymentMethod === "UPI" && shop?.upiId && collectTotal > 0 && <UpiQr amount={collectTotal} onUri={setUpiUri} />}
+            {paymentMethod === "MPESA" && collectTotal > 0 && (
+              <MpesaPrompt amount={collectTotal} phone={customerPhone} paid={mpesaPaid} onPaid={setMpesaPaid} />
+            )}
             {paymentMethod === "CARD" && shop?.terminalProvider && shop.terminalProvider !== "none" && collectTotal > 0 && (
-              <TerminalCharge amount={collectTotal} reference="POS" paymentId={terminalPaymentId} onPaid={setTerminalPaymentId} />
+              <TerminalCharge amount={collectTotal} reference="POS" paid={terminalPaid} onPaid={setTerminalPaid} />
             )}
             {paymentMethod === "CASH" && fxCodes.length > 0 && (
               <label className="flex items-center gap-2 text-sm">
@@ -819,7 +863,7 @@ export default function PosPage() {
                 <>
                   <Row label={adjusted ? t("pos.thisSale") : t("pos.subtotal")} value={money(adjusted ? quote.total : quote.subtotal)} />
                   {!adjusted && quote.discountAmount > 0 && <Row label={t("pos.discount")} value={`- ${money(quote.discountAmount)}`} />}
-                  {!adjusted && shop?.gstEnabled && quote.taxAmount > 0 && <Row label={t("pos.gstIncluded")} value={money(quote.taxAmount)} />}
+                  {!adjusted && shop?.gstEnabled && quote.taxAmount > 0 && <Row label={isKes ? t("pos.vatIncluded") : t("pos.gstIncluded")} value={money(quote.taxAmount)} />}
                   {!adjusted && quote.loyaltyDiscount > 0 && <Row label={t("pos.loyalty")} value={`- ${money(quote.loyaltyDiscount)}`} />}
                   {returnTotal > 0 && <Row label={t("pos.returns")} value={`- ${money(returnTotal)}`} />}
                   {creditUse > 0 && <Row label={t("pos.storeCreditUsed")} value={`- ${money(creditUse)}`} />}
@@ -867,7 +911,7 @@ export default function PosPage() {
             )}
             <Button
               onClick={finalizeSale}
-              disabled={!canFinalize || isCheckingOut}
+              disabled={!canFinalize || isCheckingOut || (paymentMethod === "MPESA" && !mpesaPaymentId)}
               className="mt-2 w-full"
             >
               {isCheckingOut

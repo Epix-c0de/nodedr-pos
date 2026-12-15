@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { api, describeApiError } from "@/lib/api";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { useShopSettings } from "@/hooks/useShopSettings";
+import { usesKenyanInvoices } from "@/lib/region";
 import { useToast } from "@/components/Toast";
 import { Select } from "@/components/ui/Select";
 import { useProducts } from "@/hooks/useProducts";
@@ -114,6 +115,7 @@ export default function PurchasingPage() {
               </div>
               <p className="text-sm text-foreground-muted">{[s.phone, s.email].filter(Boolean).join(" · ") || t("purchasing.noContact")}</p>
               {s.gstin && <p className="mt-1 font-mono text-xs text-foreground-muted">{t("purchasing.gstin")} {s.gstin}</p>}
+              {s.kraPin && <p className="mt-1 font-mono text-xs text-foreground-muted">{t("purchasing.kraPin")} {s.kraPin}</p>}
             </li>
           ))}
           {suppliers.length === 0 && <EmptyState title={t("purchasing.noSuppliersYet")} hint={t("purchasing.noSuppliersHint")} />}
@@ -131,7 +133,11 @@ function SupplierDialog({ supplier, onClose }: { supplier?: Supplier; onClose: (
   const qc = useQueryClient();
   const { show } = useToast();
   const { t } = useTranslation();
-  const [f, setF] = useState({ name: supplier?.name ?? "", phone: supplier?.phone ?? "", email: supplier?.email ?? "", address: supplier?.address ?? "", gstin: supplier?.gstin ?? "", notes: supplier?.notes ?? "" });
+  const [f, setF] = useState({ name: supplier?.name ?? "", phone: supplier?.phone ?? "", email: supplier?.email ?? "", address: supplier?.address ?? "", gstin: supplier?.gstin ?? "", kraPin: supplier?.kraPin ?? "", notes: supplier?.notes ?? "" });
+  // A Kenyan shop identifies suppliers by KRA PIN; India's GSTIN field would
+  // only invite a wrong entry (region.js decides which one is offered).
+  const { data: shop } = useShopSettings();
+  const isKes = usesKenyanInvoices(shop);
   const done = () => { qc.invalidateQueries({ queryKey: queryKeys.suppliers }); qc.invalidateQueries({ queryKey: queryKeys.reorder }); qc.invalidateQueries({ queryKey: queryKeys.products }); onClose(); };
   const save = useMutation({
     mutationFn: () => (supplier ? api.put(`/purchasing/suppliers/${supplier.id}`, f) : api.post("/purchasing/suppliers", f)),
@@ -150,7 +156,11 @@ function SupplierDialog({ supplier, onClose }: { supplier?: Supplier; onClose: (
         <Field label={t("purchasing.phone")} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
         <Field label={t("purchasing.email")} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <Field label={t("purchasing.address")} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
-        <Field label={t("purchasing.gstin")} value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} />
+        {isKes ? (
+          <Field label={t("purchasing.kraPin")} maxLength={11} placeholder="P051234567X" value={f.kraPin} onChange={(e) => setF({ ...f, kraPin: e.target.value.toUpperCase() })} />
+        ) : (
+          <Field label={t("purchasing.gstin")} value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} />
+        )}
         <Field label={t("purchasing.notes")} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <Button type="submit" disabled={save.isPending || !f.name.trim()}>{supplier ? t("purchasing.saveChanges") : t("purchasing.saveSupplier")}</Button>
         {supplier && (

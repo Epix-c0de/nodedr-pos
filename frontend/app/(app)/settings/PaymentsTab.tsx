@@ -15,12 +15,14 @@ import { api, describeApiError } from "@/lib/api";
 import { useCurrencies } from "@/hooks/useShopSettings";
 import type { ShopSettings } from "@/lib/types";
 import { useSaver } from "./useSaver";
+import { supportsUpi, supportsMpesa } from "@/lib/region";
 import { queryKeys } from "@/lib/queryKeys";
 
 export function PaymentsTab({ settings }: { settings: ShopSettings }) {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <UpiCard settings={settings} />
+      <MpesaCard settings={settings} />
       <TerminalCard />
       <FxCard base={settings.currencyCode} />
     </div>
@@ -32,13 +34,101 @@ function UpiCard({ settings }: { settings: ShopSettings }) {
   const { t } = useTranslation();
   const [upi, setUpi] = useState(settings.upiId ?? "");
   const [drawer, setDrawer] = useState(settings.cashDrawer);
+  // UPI exists only for rupee shops (region.js) — a KES shop keeps the cash
+  // drawer toggle but has no VPA field to fill in.
+  const showUpi = supportsUpi(settings);
   return (
     <Card className="flex flex-col gap-4 p-6">
-      <h2 className="text-base font-semibold">{t("settings.payments.upiTitle")}</h2>
-      <Field label={t("settings.payments.upiId")} placeholder="shop@okhdfcbank" value={upi} onChange={(e) => setUpi(e.target.value.trim())} />
-      <p className="-mt-2 text-xs text-foreground-muted">{t("settings.payments.upiHint")}</p>
+      <h2 className="text-base font-semibold">{showUpi ? t("settings.payments.upiTitle") : t("settings.payments.drawerTitle")}</h2>
+      {showUpi && (
+        <>
+          <Field label={t("settings.payments.upiId")} placeholder="shop@okhdfcbank" value={upi} onChange={(e) => setUpi(e.target.value.trim())} />
+          <p className="-mt-2 text-xs text-foreground-muted">{t("settings.payments.upiHint")}</p>
+        </>
+      )}
       <Toggle label={t("settings.payments.drawerLabel")} description={t("settings.payments.drawerDesc")} checked={drawer} onChange={setDrawer} />
       <div><Button onClick={() => save({ upiId: upi, cashDrawer: drawer })}>{t("settings.payments.save")}</Button></div>
+    </Card>
+  );
+}
+
+// Daraja credentials for M-Pesa STK push — KES shops only (region.js).
+// Secrets go to the server once and never come back: `configured` and the
+// non-secret fields are all the GET returns, same contract as TerminalCard.
+function MpesaCard({ settings }: { settings: ShopSettings }) {
+  const { show } = useToast();
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { withPasswordConfirm } = usePasswordConfirm();
+  const { data } = useQuery({
+    queryKey: ["mpesa-config"],
+    queryFn: () => api.get<{ configured: boolean; shortcode: string; sandbox: boolean; transactionType: string; callbackUrl: string }>("/payments/mpesa-config"),
+    enabled: supportsMpesa(settings),
+  });
+  const [consumerKey, setConsumerKey] = useState("");
+  const [consumerSecret, setConsumerSecret] = useState("");
+  const [passkey, setPasskey] = useState("");
+  const [shortcode, setShortcode] = useState<string | null>(null);
+  const [sandbox, setSandbox] = useState<boolean | null>(null);
+  const [txType, setTxType] = useState<string | null>(null);
+  const [callbackUrl, setCallbackUrl] = useState<string | null>(null);
+
+  const saveCfg = useMutation({
+    mutationFn: () =>
+      withPasswordConfirm(t("settings.payments.confirmSaveMpesa"), (confirmPassword) =>
+        api.put("/payments/mpesa-config", {
+          // Only the fields the cashier actually typed are sent — an empty
+          // string clears one on purpose, an omitted one is kept.
+          ...(consumerKey ? { consumerKey } : {}),
+          ...(consumerSecret ? { consumerSecret } : {}),
+          ...(passkey ? { passkey } : {}),
+          ...(shortcode !== null ? { shortcode } : {}),
+          ...(sandbox !== null ? { sandbox } : {}),
+          ...(txType !== null ? { transactionType: txType } : {}),
+          ...(callbackUrl !== null ? { callbackUrl } : {}),
+          confirmPassword,
+        })
+      ),
+    onSuccess: (r) => {
+      if (r) {
+        show(t("settings.payments.saved"), "success");
+        setConsumerKey("");
+        setConsumerSecret("");
+        setPasskey("");
+        qc.invalidateQueries({ queryKey: ["mpesa-config"] });
+      }
+    },
+    onError: (e) => show(describeApiError(e, t("settings.payments.saveFailed")), "error"),
+  });
+
+  if (!supportsMpesa(settings)) return null;
+  const placeholder = data?.configured ? t("settings.payments.storedPlaceholder") : "";
+  return (
+    <Card className="flex flex-col gap-4 p-6">
+      <h2 className="text-base font-semibold">{t("settings.payments.mpesaTitle")}</h2>
+      <p className="text-xs text-foreground-muted">{t("settings.payments.mpesaHint")}</p>
+      {!data?.configured && <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">{t("settings.payments.mpesaNotConfigured")}</p>}
+      <Field label={t("settings.payments.mpesaConsumerKey")} autoComplete="off" placeholder={placeholder} value={consumerKey} onChange={(e) => setConsumerKey(e.target.value)} />
+      <Field label={t("settings.payments.mpesaConsumerSecret")} type="password" autoComplete="off" placeholder={placeholder} value={consumerSecret} onChange={(e) => setConsumerSecret(e.target.value)} />
+      <Field label={t("settings.payments.mpesaShortcode")} inputMode="numeric" placeholder={data?.shortcode || ""} value={shortcode ?? data?.shortcode ?? ""} onChange={(e) => setShortcode(e.target.value.trim())} />
+      <Field label={t("settings.payments.mpesaPasskey")} type="password" autoComplete="off" placeholder={placeholder} value={passkey} onChange={(e) => setPasskey(e.target.value)} />
+      <Select
+        label={t("settings.payments.mpesaType")}
+        value={txType ?? data?.transactionType ?? "paybill"}
+        onChange={(e) => setTxType(e.target.value)}
+        options={[
+          { value: "paybill", label: t("settings.payments.mpesaPaybill") },
+          { value: "till", label: t("settings.payments.mpesaTill") },
+        ]}
+      />
+      <Toggle label={t("settings.payments.sandbox")} checked={sandbox ?? data?.sandbox ?? false} onChange={setSandbox} />
+      <Field label={t("settings.payments.mpesaCallback")} placeholder="https://…" value={callbackUrl ?? data?.callbackUrl ?? ""} onChange={(e) => setCallbackUrl(e.target.value.trim())} />
+      <p className="-mt-2 text-xs text-foreground-muted">{t("settings.payments.mpesaCallbackHint")}</p>
+      <div>
+        <Button onClick={() => saveCfg.mutate()} disabled={saveCfg.isPending}>
+          {t("settings.payments.saveMpesa")}
+        </Button>
+      </div>
     </Card>
   );
 }

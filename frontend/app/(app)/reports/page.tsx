@@ -10,6 +10,7 @@ import { useCompare, useOverview, type Row } from "@/hooks/useReports";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { CATEGORY_COLORS } from "@/components/ReportsCharts";
 import { useTranslation } from "@/components/I18nProvider";
+import { supportsGstr1 } from "@/lib/region";
 import type { TranslationKey } from "@/lib/i18n";
 
 const RevenueArea = dynamic(() => import("@/components/ReportsCharts").then((m) => m.RevenueArea), { ssr: false, loading: () => <div className="h-64 animate-pulse rounded-xl bg-surface-muted" /> });
@@ -148,16 +149,20 @@ export default function ReportsPage() {
 
       <section className="rise card-surface p-5" style={{ "--i": 9 } as React.CSSProperties}>
         <h2 className="mb-1 text-base font-semibold">{t("reports.taxExports")}</h2>
-        <p className="mb-3 text-sm text-foreground-muted">{t("reports.taxExportsDesc")}</p>
+        {/* GSTR-1 is India's GST return — region.js offers it only to rupee
+            shops. Kenya files VAT, so its till gets the neutral tax summary
+            (which carries the VAT-class split) and no GSTR-1 buttons. */}
+        <p className="mb-3 text-sm text-foreground-muted">{supportsGstr1(shop) ? t("reports.taxExportsDesc") : t("reports.taxExportsDescKes")}</p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium">{t("reports.month")}
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
           </label>
-          {(["b2cs", "b2b", "hsn", "docs", "cdn"] as const).map((sec) => (
-            <a key={sec} href={`/api/reports/gstr1.csv?month=${month}&section=${sec}`} download>
-              <Button variant="secondary" type="button"><FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> GSTR-1 {sec.toUpperCase()}</Button>
-            </a>
-          ))}
+          {supportsGstr1(shop) &&
+            (["b2cs", "b2b", "hsn", "docs", "cdn"] as const).map((sec) => (
+              <a key={sec} href={`/api/reports/gstr1.csv?month=${month}&section=${sec}`} download>
+                <Button variant="secondary" type="button"><FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> GSTR-1 {sec.toUpperCase()}</Button>
+              </a>
+            ))}
           <a href={`/api/reports/tax-summary.csv?from=${month}-01&to=${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, "0")}`} download>
             <Button variant="secondary" type="button"><Download className="h-4 w-4" aria-hidden="true" /> {t("reports.taxSummary")}</Button>
           </a>

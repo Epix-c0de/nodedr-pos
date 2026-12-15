@@ -7,6 +7,7 @@ const { round2 } = require('./pricing');
 const { getSettings } = require('./settings');
 const { httpError } = require('./http');
 const { csvCell } = require('./format');
+const { supportsGstr1, usesKenyanInvoices } = require('./region');
 const dayKey = (d) => {
   const x = new Date(d);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -154,10 +155,13 @@ const toCsv = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
 
 async function gstr1(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw httpError('month must be YYYY-MM', 400);
+  const shop = await getSettings();
+  // GSTR-1 is India's GST return; filing it with Kenyan (or Spanish) figures
+  // would be worse than not offering it — region.js is the single gate.
+  if (!supportsGstr1(shop)) throw httpError('GSTR-1 is only available for shops filing Indian GST', 403);
   const [y, m] = month.split('-').map(Number);
   const start = new Date(y, m - 1, 1);
   const end = new Date(y, m, 1);
-  const shop = await getSettings();
   const shopState = shop?.gstNumber?.slice(0, 2) || '';
 
   const lines = await prisma.$queryRaw`
@@ -236,12 +240,23 @@ function gstr1Csv(report, section) {
 }
 
 // Region-neutral tax summary (VAT / sales tax): taxable value and tax by rate.
+// For a Kenyan shop each rate is additionally broken out by VAT class
+// (standard / zero-rated / exempt / not-VAT) — that split is exactly what a
+// KRA VAT return asks for, and India's rows are all STANDARD so its output
+// (columns and groupings) is unchanged.
 async function taxSummaryCsv(from, to) {
   const { start, end } = parseRange(from, to);
+  const shop = await getSettings();
+  const kes = usesKenyanInvoices(shop);
   const rows = await prisma.$queryRaw`
-    SELECT ii.taxRate AS rate, SUM(ii.total - ii.taxAmount) AS taxable, SUM(ii.taxAmount) AS tax, SUM(ii.total) AS gross
+    SELECT ii.taxRate AS rate, COALESCE(ii.taxClass,'STANDARD') AS taxClass,
+           SUM(ii.total - ii.taxAmount) AS taxable, SUM(ii.taxAmount) AS tax, SUM(ii.total) AS gross
     FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId
-    WHERE i.createdAt >= ${start} AND i.createdAt < ${end} GROUP BY ii.taxRate ORDER BY ii.taxRate`;
+    WHERE i.createdAt >= ${start} AND i.createdAt < ${end}
+    GROUP BY ii.taxRate, COALESCE(ii.taxClass,'STANDARD') ORDER BY ii.taxRate`;
+  if (kes) {
+    return toCsv([['Tax rate %', 'VAT class', 'Taxable value', 'VAT', 'Gross'], ...rows.map((r) => [r.rate, r.taxClass, round2(Number(r.taxable)), round2(Number(r.tax)), round2(Number(r.gross))])]);
+  }
   return toCsv([['Tax rate %', 'Taxable value', 'Tax', 'Gross'], ...rows.map((r) => [r.rate, round2(Number(r.taxable)), round2(Number(r.tax)), round2(Number(r.gross))])]);
 }
 

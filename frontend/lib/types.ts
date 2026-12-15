@@ -27,6 +27,8 @@ export interface ShopSettings {
   gstEnabled: boolean;
   gstNumber: string | null;
   panNumber: string | null;
+  // Kenya: the shop's KRA PIN (see lib/region.js). Empty for other regions.
+  kraPin: string | null;
   defaultTaxRate: number;
   loyaltyEnabled: boolean;
   pointsPerUnit: number;
@@ -67,6 +69,9 @@ export interface Product {
   purchasePrice: number;
   sellingPrice: number;
   taxRate: number;
+  // Kenya VAT class: "STANDARD" | "ZERO_RATED" | "EXEMPT" | "NONE"
+  // (see lib/region.js). Defaults to STANDARD — India/Spain behaviour.
+  taxClass: string | null;
   discountType: "percent" | "amount" | null;
   discountValue: number;
   stock: number;
@@ -114,6 +119,8 @@ export interface Customer {
   creditBalance: number;
   visits: number;
   gstin: string | null;
+  // Kenya: the buyer's KRA PIN on B2B VAT invoices (see lib/region.js).
+  kraPin: string | null;
   cardUid: string | null;
   createdAt: string;
 }
@@ -126,6 +133,7 @@ export interface InvoiceItem {
   quantity: number;
   price: number;
   taxRate: number;
+  taxClass?: string | null;
   taxAmount: number;
   total: number;
   warrantyMonths?: number;
@@ -138,6 +146,10 @@ export interface Invoice {
   customerId: number | null;
   customerName: string;
   customerPhone: string | null;
+  // Buyer identifiers: India's GSTIN, Kenya's KRA PIN — a shop fills in only
+  // the one its region asks for (see lib/region.js).
+  customerGstin?: string | null;
+  customerKraPin?: string | null;
   subtotal: number;
   discountType: "percent" | "amount" | null;
   discountValue: number;
@@ -145,7 +157,7 @@ export interface Invoice {
   taxAmount: number;
   loyaltyDiscount: number;
   totalAmount: number;
-  paymentMethod: "CASH" | "UPI" | "CARD";
+  paymentMethod: "CASH" | "UPI" | "CARD" | "MPESA";
   amountPaid: number;
   changeDue: number;
   dueAmount: number;
@@ -172,7 +184,7 @@ export interface CartItem {
   serials?: string[];
 }
 
-export type PaymentMethod = "CASH" | "UPI" | "CARD";
+export type PaymentMethod = "CASH" | "UPI" | "CARD" | "MPESA";
 
 export type RefundMethod = "CASH" | "UPI" | "CARD" | "DUE_ADJUST";
 
@@ -247,6 +259,8 @@ export interface Supplier {
   email: string | null;
   address: string | null;
   gstin: string | null;
+  // Kenya: the supplier's KRA PIN (see lib/region.js).
+  kraPin: string | null;
   notes: string | null;
 }
 

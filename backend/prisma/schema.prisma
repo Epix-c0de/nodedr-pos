@@ -37,10 +37,13 @@ model ShopSettings {
   // Currency
   currencyCode   String   @default("INR") // INR | USD | EUR | GBP
   currencySymbol String   @default("Rs.")
-  // Tax / GST
+  // Tax / GST (Kenya: VAT — see lib/region.js; gstNumber is India's GSTIN,
+  // kraPin the KRA PIN, panNumber India's PAN. A shop uses whichever its
+  // region asks for; the others simply stay empty.)
   gstEnabled     Boolean  @default(false)
   gstNumber      String?
   panNumber      String?
+  kraPin         String?
   defaultTaxRate Float    @default(0)
   // Loyalty
   loyaltyEnabled Boolean  @default(false)
@@ -88,6 +91,10 @@ model ShopSettings {
   // AES-GCM encrypted (lib/secretBox.js) — never stored or returned in clear.
   terminalProvider String @default("none") // none | stripe | square
   terminalConfigEnc String?
+  // M-Pesa STK push (Kenya, lib/mpesa.js): Daraja consumer key/secret,
+  // shortcode, Lipa passkey — AES-GCM encrypted (lib/secretBox.js), never
+  // stored or returned in clear, same rule as terminalConfigEnc.
+  mpesaConfigEnc   String?
   // Multi-currency: JSON {"USD": 83.2} = base-currency units per 1 foreign unit.
   fxRates        String?
   fxUpdatedAt    DateTime?
@@ -133,7 +140,12 @@ model Product {
   unit          String? // UQC code, e.g. "PCS", "KGS" — see frontend/lib/masters.ts UQC_UNITS
   purchasePrice Float
   sellingPrice  Float
-  taxRate       Float         @default(0) // GST % for this product
+  taxRate       Float         @default(0) // GST/VAT % for this product
+  // Kenya VAT class (VAT Act 2013): STANDARD (16%), ZERO_RATED (0%, Second
+  // Schedule), EXEMPT (First Schedule) or NONE (outside the charge of VAT).
+  // Defaults to STANDARD so India/Spain products behave exactly as before;
+  // region.js's taxRateFor() is what turns the non-standard classes into 0.
+  taxClass      String        @default("STANDARD")
   discountType  String?       // "percent" | "amount" | null (no standing discount)
   discountValue Float         @default(0) // interpreted per discountType; applied automatically at checkout
   stock         Float         @default(0) // fractional for weighed goods (kg, litre)
@@ -201,7 +213,8 @@ model Customer {
   totalDue      Float     @default(0) // outstanding credit ("udhaar") owed by this customer
   creditBalance Float     @default(0) // store credit owed TO the customer (e.g. from a return kept as balance)
   visits        Int       @default(0)
-  gstin         String?
+  gstin         String? // India GSTIN
+  kraPin        String? // Kenya KRA PIN (B2B buyer's PIN on a VAT invoice)
   // UID of an NFC loyalty card / tag — tapping it on a USB or phone reader
   // identifies the customer at checkout.
   cardUid       String?   @unique
@@ -236,7 +249,7 @@ model Invoice {
   taxAmount      Float         @default(0)
   loyaltyDiscount Float        @default(0) // currency value of redeemed points
   totalAmount    Float // final payable
-  paymentMethod  String        @default("CASH") // CASH | UPI | CARD
+  paymentMethod  String        @default("CASH") // CASH | UPI | CARD | MPESA
   amountPaid     Float         @default(0)
   changeDue      Float         @default(0)
   dueAmount      Float         @default(0) // unpaid shortfall added to the customer's running due ("udhaar")
@@ -257,6 +270,9 @@ model Invoice {
   // Customer's signature captured at the till (file under data/signatures/).
   customerSignature String?
   customerGstin  String?
+  // Buyer's KRA PIN on a Kenyan VAT invoice — the counterpart of customerGstin
+  // for India; a shop fills in only the one its region asks for (lib/region.js).
+  customerKraPin String?
   shiftId        Int?
   // Multi-currency sale: what the customer actually handed over, in their
   // currency, at the rate in force (base units per 1 foreign unit).
@@ -277,6 +293,28 @@ model Invoice {
   @@index([customerId])
 }
 
+// M-Pesa STK push (Kenya, lib/mpesa.js): one row per prompt, created by
+// POST /api/payments/mpesa/initiate and moved PENDING -> PAID/FAILED only by
+// Safaricom's callback (never by the browser). invoiceId is set inside the
+// checkout transaction, which is what makes an M-Pesa payment single-use —
+// a second bill with the same payment hits the unique index.
+model MpesaPayment {
+  id                 Int      @id @default(autoincrement())
+  checkoutRequestId  String   @unique // Daraja's ws_CO_… id — the callback's key
+  merchantRequestId  String?
+  mpesaReceipt       String? // M-Pesa receipt number (e.g. SGH12ABCD3E)
+  phone              String // canonical 2547… / 2541… (lib/region.js)
+  amount             Float // whole shillings pushed to Daraja
+  status             String   @default("PENDING") // PENDING | PAID | FAILED | EXPIRED
+  resultCode         Int?
+  resultDesc         String?
+  invoiceId          Int?     @unique // set when the sale is billed (single use)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
 model InvoiceItem {
   id        Int     @id @default(autoincrement())
   invoiceId Int
@@ -287,6 +325,7 @@ model InvoiceItem {
   price     Float // unit selling price at time of sale
   costPrice Float   @default(0) // product purchase price at time of sale — drives margin reports
   taxRate   Float   @default(0)
+  taxClass  String? // snapshot of the product's VAT class at time of sale (see Product.taxClass)
   taxAmount Float   @default(0) // tax for this line (on discounted base)
   total     Float // line total incl. tax, after prorated discount
   warrantyMonths Int @default(0)
@@ -396,7 +435,8 @@ model Supplier {
   phone     String?
   email     String?
   address   String?
-  gstin     String?
+  gstin     String? // India GSTIN
+  kraPin    String? // Kenya KRA PIN
   notes     String?
   createdAt DateTime @default(now())
   products  Product[]

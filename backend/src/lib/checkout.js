@@ -7,9 +7,11 @@ const { qtySchema } = require('./qty');
 const { hasPerm } = require('../middleware/auth');
 const { parseRates } = require('./fx');
 const terminal = require('./terminal');
+const mpesa = require('./mpesa');
 const verifactu = require('./verifactu/service');
 
 const { getSettings } = require('./settings');
+const { normalizePhone, KRA_PIN_RE } = require('./region');
 const { lacksStock, quantityByProduct } = require('./stock');
 const { netOfSale, allocateTender } = require('./settlement');
 const { httpError } = require('./http');
@@ -31,7 +33,7 @@ const checkoutSchema = z
     discountType: z.enum(['percent', 'amount']).nullish(),
     discountValue: z.number().min(0).default(0),
     pointsRedeemed: z.number().int().min(0).default(0),
-    paymentMethod: z.enum(['CASH', 'UPI', 'CARD']).default('CASH'),
+    paymentMethod: z.enum(['CASH', 'UPI', 'CARD', 'MPESA']).default('CASH'),
     amountPaid: z.number().min(0).default(0),
     // Old outstanding due the customer chooses to clear as part of this bill.
     // Added on top of the goods total for what the cashier collects.
@@ -65,12 +67,20 @@ const checkoutSchema = z
     // Idempotency key for API/webhook bills — the same ref never bills twice.
     externalRef: z.string().trim().min(1).max(120).optional(),
     customerGstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
+    // Kenya: the buyer's KRA PIN (B2B VAT invoice). Structural check only —
+    // see region.js KRA_PIN_RE for why there is no checksum test.
+    customerKraPin: z.string().trim().toUpperCase().regex(KRA_PIN_RE, 'KRA PIN must be 11 characters: a letter, 9 digits and a check letter').optional().or(z.literal('')),
     // Multi-currency: the currency the customer pays in. The RATE is always
     // taken from the server's own table, never from the client.
     payCurrency: z.string().regex(/^[A-Z]{3}$/).optional(),
     // Card terminal: id of a payment the reader reports as completed. The
     // server re-verifies it with the provider before trusting it.
     terminalPaymentId: z.string().trim().max(100).optional(),
+    // M-Pesa STK push: id of the M-PesaPayment row that Safaricom's callback
+    // marked PAID. The server re-reads it (status, amount, single use) before
+    // trusting it, exactly like terminalPaymentId — and the MPESA method
+    // demands one, so a sale can never be booked as M-Pesa-paid by claim.
+    mpesaPaymentId: z.number().int().positive().optional(),
   })
   .refine((d) => d.items.length > 0 || d.returns.length > 0 || d.duePaid > 0, {
     message: 'Add an item to sell, a return, or a previous due to collect',
@@ -81,7 +91,10 @@ const checkoutSchema = z
       return new Set(ids).size === ids.length;
     },
     { message: 'Each invoice line may appear only once in the returns' }
-  );
+  )
+  .refine((d) => (d.paymentMethod === 'MPESA') === !!d.mpesaPaymentId, {
+    message: 'The MPESA method requires an M-Pesa payment id, and no other method may send one',
+  });
 
 
 async function nextInvoiceNumber(tx) {
@@ -239,12 +252,17 @@ async function planSerials(tx, settings, items, lines) {
 async function resolveCustomer(tx, body, settings) {
   // Resolve customer (needed for loyalty). Match by phone; create if new
   // and a name was given. Cap redeemable points at the customer's balance.
+  // Kenyan numbers are canonicalised first (region.js) so 0712 345 678 and
+  // +254712345678 are the same person and land on one record; rows written
+  // in the raw form are still matched as a fallback.
   let customer = null;
-  if (body.customerPhone) {
-    customer = await tx.customer.findUnique({ where: { phone: body.customerPhone } });
+  const customerPhone = body.customerPhone ? normalizePhone(settings?.currencyCode, body.customerPhone) : null;
+  if (customerPhone) {
+    const candidates = [...new Set([customerPhone, body.customerPhone].filter(Boolean))];
+    customer = await tx.customer.findFirst({ where: { phone: { in: candidates } } });
     if (!customer && body.customerName) {
       customer = await tx.customer.create({
-        data: { name: body.customerName, phone: body.customerPhone },
+        data: { name: body.customerName, phone: customerPhone },
       });
     }
   }
@@ -252,7 +270,7 @@ async function resolveCustomer(tx, body, settings) {
   let pointsRedeemed = body.pointsRedeemed;
   if (!settings.loyaltyEnabled || !customer) pointsRedeemed = 0;
   if (customer && pointsRedeemed > customer.loyaltyPoints) pointsRedeemed = customer.loyaltyPoints;
-  return { customer, pointsRedeemed };
+  return { customer, pointsRedeemed, customerPhone };
 }
 
 function assertDiscountAllowed(user, computed) {
@@ -370,6 +388,22 @@ async function performCheckoutOnce(body, ctx = {}) {
     verifiedTerminal = { id: body.terminalPaymentId, amount: st.amount };
   }
 
+  // M-Pesa payment: only Safaricom's callback can have marked the row PAID
+  // (routes/mpesa.js), and it does so outside any transaction — so this read
+  // happens before we take SQLite's write lock, same as the card terminal.
+  if (body.terminalPaymentId && body.mpesaPaymentId) {
+    throw httpError('Pay with either the card terminal or M-Pesa, not both', 400);
+  }
+  let verifiedMpesa = null;
+  if (body.mpesaPaymentId) {
+    const pay = await prisma.mpesaPayment.findUnique({ where: { id: body.mpesaPaymentId } });
+    if (!pay) throw httpError('M-Pesa payment not found', 404);
+    if (pay.invoiceId) throw httpError('That M-Pesa payment was already used for another bill', 409);
+    await mpesa.effectiveStatus(pay); // lazily expires a prompt nobody answered
+    if (pay.status !== 'PAID') throw httpError(`M-Pesa payment is not completed (${pay.status})`, 402);
+    verifiedMpesa = pay;
+  }
+
   {
     const result = await prisma.$transaction(async (tx) => {
       const settings = await getSettings(tx);
@@ -379,7 +413,7 @@ async function performCheckoutOnce(body, ctx = {}) {
 
       const serialPlan = await planSerials(tx, settings, body.items, lines);
 
-      const { customer, pointsRedeemed } = await resolveCustomer(tx, body, settings);
+      const { customer, pointsRedeemed, customerPhone } = await resolveCustomer(tx, body, settings);
 
       const computed = computeSale(lines, {
         discountType: body.discountType || null,
@@ -425,11 +459,46 @@ async function performCheckoutOnce(body, ctx = {}) {
         duePaidIntent = round2(Math.min(body.duePaid, customer.totalDue));
       }
 
-      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < payable) {
-        throw httpError(`Card payment (${verifiedTerminal.amount}) is less than the bill (${payable})`, 402);
+      // A card payment must cover the bill AND the old due it is meant to
+      // clear — the POS charges exactly that (settle.ts collectTotal). An
+      // amount below it (a charge started before the due was entered, or a
+      // cart edited after) used to be accepted because only `payable` was
+      // checked, while tenderedCash below still assumed the card paid
+      // payable + due: the old debt was then written off as paid by
+      // customerDuePayment.create without the money ever arriving. Above it,
+      // a card cannot hand back change, so an overcharge means a stale or
+      // wrong charge — refuse it too and let the cashier re-charge.
+      if (verifiedTerminal) {
+        const owed = round2(payable + duePaidIntent);
+        if (verifiedTerminal.amount + 0.005 < owed) {
+          throw httpError(`Card payment (${verifiedTerminal.amount}) is less than the bill and due to clear (${owed})`, 402);
+        }
+        if (verifiedTerminal.amount - 0.005 > owed) {
+          throw httpError(`Card payment (${verifiedTerminal.amount}) is more than the bill and due to clear (${owed}) — re-charge the terminal`, 402);
+        }
       }
-      const paymentMethod = verifiedTerminal ? 'CARD' : body.paymentMethod;
-      const tenderedCash = paymentMethod === 'CASH' ? body.amountPaid : payable + duePaidIntent;
+      // M-Pesa: the prompt carries whole shillings rounded UP at initiate
+      // time, so the collected amount may beat the bill by less than 1 KSh —
+      // that slack flows through the tender pool below as change. Anything
+      // else (cart edited after the tap, a wrong prompt) is refused rather
+      // than recorded as money that didn't arrive.
+      if (verifiedMpesa) {
+        const owed = round2(payable + duePaidIntent);
+        if (!(verifiedMpesa.amount + 0.005 >= owed && verifiedMpesa.amount - owed < 1)) {
+          throw httpError(`M-Pesa payment (${verifiedMpesa.amount}) does not match the bill and due to clear (${owed}) — send a new prompt`, 402);
+        }
+      }
+      const paymentMethod = verifiedMpesa ? 'MPESA' : verifiedTerminal ? 'CARD' : body.paymentMethod;
+      // For a card or an M-Pesa prompt, the pool IS what was actually
+      // collected — never an assumed figure. Cash uses the typed tender;
+      // other rails (UPI QR) collect the full payable + due by construction.
+      const tenderedCash = verifiedMpesa
+        ? verifiedMpesa.amount
+        : verifiedTerminal
+          ? verifiedTerminal.amount
+          : paymentMethod === 'CASH'
+            ? body.amountPaid
+            : payable + duePaidIntent;
       const { amountPaid, previousDuePaid, changeDue, refundValue, dueAmount } = allocateTender({ payable, grossRefund, duePaidIntent, tenderedCash });
 
       // Foreign-currency tender: record what the customer handed over in
@@ -455,7 +524,7 @@ async function performCheckoutOnce(body, ctx = {}) {
           invoiceNumber,
           customerId: customer?.id ?? null,
           customerName: body.customerName || customer?.name || 'Walk-in Customer',
-          customerPhone: body.customerPhone || null,
+          customerPhone: customerPhone || null,
           subtotal: computed.subtotal,
           discountType: computed.discountType,
           discountValue: computed.discountValue,
@@ -464,8 +533,9 @@ async function performCheckoutOnce(body, ctx = {}) {
           loyaltyDiscount: computed.loyaltyDiscount,
           totalAmount: computed.totalAmount,
           paymentMethod,
-          paymentRef: verifiedTerminal?.id ?? null,
+          paymentRef: verifiedMpesa?.checkoutRequestId ?? verifiedTerminal?.id ?? null,
           customerGstin: body.customerGstin || null,
+          customerKraPin: body.customerKraPin || null,
           ...fxFields,
           amountPaid,
           changeDue,
@@ -490,6 +560,18 @@ async function performCheckoutOnce(body, ctx = {}) {
       // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a bill is never issued
       // without it (and a failure to produce it rolls the whole bill back).
       await verifactu.recordSale(tx, settings, created);
+
+      // The M-Pesa row becomes single-use the moment the bill exists. The
+      // guarded updateMany (invoiceId must still be null) is what makes a
+      // concurrent second bill with the same payment fail and roll back —
+      // the unique index on invoiceId is the backstop.
+      if (verifiedMpesa) {
+        const claimed = await tx.mpesaPayment.updateMany({
+          where: { id: verifiedMpesa.id, invoiceId: null },
+          data: { invoiceId: created.id },
+        });
+        if (claimed.count !== 1) throw httpError('That M-Pesa payment was already used for another bill', 409);
+      }
 
       await recordSerialMovements(tx, { serialPlan, returnSerials, lines, created, invoiceNumber });
 

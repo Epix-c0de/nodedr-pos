@@ -7,7 +7,7 @@ const { readSignature } = require('./signatures');
 const { drawQrPdf } = require('./verifactu/qr');
 
 const { formatMoney } = require('./format');
-const { usesSpanishInvoices } = require('./region');
+const { taxWording, shopTaxId } = require('./region');
 // A drawn horizontal rule spanning the content width. Earlier this used
 // repeated '-'/'=' characters via doc.text(), but at this page width that
 // wraps onto multiple lines instead of drawing a single separator.
@@ -41,14 +41,14 @@ function wrappedLines(text, charsPerLine) {
 }
 
 function estimateHeight({ shop, invoice }) {
-  const es = usesSpanishInvoices(shop);
+  const w = taxWording(shop);
   let h = 40; // top/bottom margins + rounding buffer
   h += 16; // shop name
   if (shop.legalName) h += 10;
   if ([shop.address1, shop.address2].filter(Boolean).join(', ')) h += 10;
   if ([shop.city, shop.state].filter(Boolean).join(', ')) h += 10;
   if (shop.phone) h += 10;
-  if ((es && shop.vfNif) || (shop.gstEnabled && shop.gstNumber)) h += 10;
+  if (shopTaxId(shop)) h += 10;
   h += 12; // spacer + rule
   h += 32; // date/bill/customer, 3 lines
   h += 8; // rule
@@ -62,7 +62,7 @@ function estimateHeight({ shop, invoice }) {
   h += 8; // rule
   h += 13; // subtotal
   if (invoice.discountAmount > 0) h += 13;
-  if (shop.gstEnabled && invoice.taxAmount > 0) h += es ? 13 : 26; // IVA, or CGST + SGST
+  if (shop.gstEnabled && invoice.taxAmount > 0) h += w.split ? 26 : 13; // CGST + SGST, or one IVA/VAT line
   if (invoice.verifactu) h += 150; // Spain VERI*FACTU: invoice number, heading, 35 mm QR, legends
   if (invoice.loyaltyDiscount > 0) h += 13;
   if (invoice.returnValue > 0) h += 13;
@@ -84,7 +84,9 @@ function estimateHeight({ shop, invoice }) {
 }
 
 function buildReceiptPdf({ shop, invoice }) {
-  const es = usesSpanishInvoices(shop); // Spain: IVA wording and the NIF instead of India's GST
+  // India: GST (CGST/SGST) · Spain: IVA · Kenya: one VAT line — see region.js.
+  const w = taxWording(shop);
+  const id = shopTaxId(shop);
   return new Promise((resolve, reject) => {
     const height = estimateHeight({ shop, invoice });
     const doc = new PDFDocument({ size: [227, height], margin: 16 }); // ~80mm wide, height fit to this receipt
@@ -104,8 +106,7 @@ function buildReceiptPdf({ shop, invoice }) {
     const cityState = [shop.city, shop.state].filter(Boolean).join(', ');
     if (cityState) doc.text(cityState, { align: 'center' });
     if (shop.phone) doc.text(`Ph: ${shop.phone}`, { align: 'center' });
-    if (es && shop.vfNif) doc.text(`NIF: ${shop.vfNif}`, { align: 'center' });
-    else if (shop.gstEnabled && shop.gstNumber) doc.text(`GSTIN: ${shop.gstNumber}`, { align: 'center' });
+    if (id) doc.text(`${id.label}: ${id.value}`, { align: 'center' });
 
     doc.moveDown(0.5);
     rule(doc, { dashed: true });
@@ -147,7 +148,7 @@ function buildReceiptPdf({ shop, invoice }) {
       doc.text(formatMoney(sym, base), doc.page.margins.left + colName + colQty + colRate, y, { width: colAmt, align: 'right' });
       doc.y = y + Math.max(rowHeight, 11);
       if (shop.gstEnabled && shop.showGst && it.taxRate > 0) {
-        doc.fontSize(6.5).fillColor('#666').text(`  ${es ? 'IVA' : 'GST'} @ ${it.taxRate}%`);
+        doc.fontSize(6.5).fillColor('#666').text(`  ${w.line} @ ${it.taxRate}%`);
         doc.fontSize(8).fillColor('#000');
       }
       for (const s of it.serials || []) {
@@ -172,14 +173,14 @@ function buildReceiptPdf({ shop, invoice }) {
       totalLine(label, `- ${formatMoney(sym, invoice.discountAmount)}`);
     }
     if (shop.gstEnabled && invoice.taxAmount > 0) {
-      // Prices are MRP — GST-inclusive by law — so this is a breakup of
-      // tax already inside the total, not an addition to it.
-      if (es) {
-        totalLine('IVA (incl.)', formatMoney(sym, invoice.taxAmount));
-      } else {
+      // Prices are tax-inclusive (India's MRP, Kenyan shelf prices) — this is
+      // a breakup of tax already inside the total, not an addition to it.
+      if (w.split) {
         const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
         totalLine('CGST (incl.)', formatMoney(sym, half));
         totalLine('SGST (incl.)', formatMoney(sym, invoice.taxAmount - half));
+      } else {
+        totalLine(w.total, formatMoney(sym, invoice.taxAmount));
       }
     }
     if (invoice.loyaltyDiscount > 0) {

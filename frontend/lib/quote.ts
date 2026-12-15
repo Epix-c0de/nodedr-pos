@@ -1,5 +1,6 @@
 import type { CartItem, Product, ShopSettings } from "./types";
-import { round2 } from "./format";
+import { round2 } from "./format.ts";
+import { taxRateFor } from "./region.ts";
 
 // A product's standing per-product discount (set in Inventory) is applied
 // before anything else — this is the price actually charged for one unit.
@@ -36,11 +37,13 @@ export interface Quote {
 // (backend/src/lib/pricing.js) so the cashier sees accurate numbers before
 // checkout — the server always recomputes authoritatively on submit.
 //
-// `sellingPrice` is the MRP — legally GST-inclusive in India, not a
-// pre-tax price GST gets added to — so GST is backed OUT of the inclusive
-// total for the on-screen breakup, never added on top of it.
+// `sellingPrice` is the MRP — legally GST-inclusive in India (and Kenyan
+// shelf prices are quoted VAT-inclusive too), not a pre-tax price tax gets
+// added to — so the tax is backed OUT of the inclusive total for the
+// on-screen breakup, never added on top of it. The rate per line comes from
+// region.js's taxRateFor(), so Kenya's VAT classes (zero-rated / exempt /
+// not-VAT) charge 0 exactly as the server will.
 export function quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings }: QuoteInput): Quote {
-  const gstEnabled = !!settings?.gstEnabled;
   const effectivePrices = cart.map((c) => effectivePrice(c.product));
   const bases = cart.map((c, i) => round2(effectivePrices[i] * c.quantity));
   const subtotal = round2(bases.reduce((a, b) => a + b, 0));
@@ -54,7 +57,7 @@ export function quoteSale({ cart, discountType, discountValue, pointsRedeemed, s
   cart.forEach((c, i) => {
     const share = subtotal > 0 ? bases[i] / subtotal : 0;
     const discountedBase = round2(bases[i] - round2(discountAmount * share)); // still inclusive
-    const rate = gstEnabled ? c.product.taxRate || 0 : 0;
+    const rate = taxRateFor(c.product, settings);
     const lineTax = rate > 0 ? round2(discountedBase - discountedBase / (1 + rate / 100)) : 0;
     taxAmount = round2(taxAmount + lineTax);
   });

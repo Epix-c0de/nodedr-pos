@@ -6,6 +6,7 @@ const { CURRENCIES, symbolFor } = require('../lib/currency');
 const { saveSignature } = require('../lib/signatures');
 
 const { getSettings } = require('../lib/settings');
+const { KENYA_CURRENCY, isValidKraPin } = require('../lib/region');
 const router = express.Router();
 
 // Field validators with NO `.default()` — shared by both schemas below.
@@ -29,6 +30,9 @@ const fields = {
   gstEnabled: z.boolean(),
   gstNumber: z.string().trim().max(20).optional().or(z.literal('')),
   panNumber: z.string().trim().max(10).optional().or(z.literal('')),
+  // KRA PIN (Kenya) — 11 characters. Validated structurally for KES shops
+  // below; other regions never send it, so it just stays empty.
+  kraPin: z.string().trim().max(20).optional().or(z.literal('')),
   defaultTaxRate: z.number().min(0).max(100),
   loyaltyEnabled: z.boolean(),
   pointsPerUnit: z.number().min(0).max(1000),
@@ -53,7 +57,7 @@ const fields = {
 // POST (onboarding, create-once): every field required or defaulted.
 const createSchema = z.object({
   ...fields,
-  currencyCode: fields.currencyCode.default('INR'),
+  currencyCode: fields.currencyCode.default(KENYA_CURRENCY),
   gstEnabled: fields.gstEnabled.default(false),
   defaultTaxRate: fields.defaultTaxRate.default(0),
   loyaltyEnabled: fields.loyaltyEnabled.default(false),
@@ -74,6 +78,17 @@ const createSchema = z.object({
 // PUT (partial update): no defaults anywhere, so an omitted key is simply
 // absent from parsed.data and never touches that column.
 const updateSchema = z.object(fields).partial();
+
+// Region-specific shape check on the tax identifiers a shop may file. Only
+// the KRA PIN has one: 11 characters — a letter, nine digits, a check letter.
+// The GSTIN/PAN stay format-unchecked here exactly as before (a check that
+// rejects a real number is worse than no check).
+function taxIdError(data) {
+  if (data.kraPin && !isValidKraPin(data.kraPin)) {
+    return 'KRA PIN must be 11 characters: a letter, 9 digits and a check letter (e.g. P051234567X)';
+  }
+  return null;
+}
 
 // Derive the currency symbol from the code so the two never drift apart.
 function withSymbol(data) {
@@ -119,6 +134,8 @@ router.post('/', async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  const idErr = taxIdError(parsed.data);
+  if (idErr) return res.status(400).json({ error: idErr });
   const created = await prisma.shopSettings.create({ data: withSymbol(parsed.data) });
   res.status(201).json(clientView(created, true));
 });
@@ -132,6 +149,8 @@ router.put('/', requireAuth, requireAdmin, requirePasswordConfirm, async (req, r
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  const idErr = taxIdError(parsed.data);
+  if (idErr) return res.status(400).json({ error: idErr });
   const data = { ...parsed.data };
   if (data.currencyCode) data.currencySymbol = symbolFor(data.currencyCode);
 

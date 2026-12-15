@@ -12,6 +12,8 @@ export function paymentMethodKey(method: string): TranslationKey | null {
       return "payment.upi";
     case "CARD":
       return "payment.card";
+    case "MPESA":
+      return "payment.mpesa";
     case "CREDIT":
       return "payment.credit";
     case "DUE_ADJUST":

@@ -17,6 +17,7 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useTranslation } from "@/components/I18nProvider";
 import { useCurrencies } from "@/hooks/useShopSettings";
 import { api, ApiError } from "@/lib/api";
+import { KENYA_CURRENCY } from "@/lib/region";
 
 type AccountForm = { name: string; email: string; password: string };
 type ShopForm = {
@@ -29,6 +30,8 @@ type ShopForm = {
   currencyCode: string;
   lowStockAlert: number;
   gstNumber?: string;
+  // Kenya: the shop's KRA PIN (see lib/region.js) — sent instead of gstNumber.
+  kraPin?: string;
   defaultTaxRate: number;
 };
 
@@ -64,6 +67,7 @@ export default function OnboardingPage() {
         currencyCode: z.string().min(1, t("onboarding.errCurrencyRequired")),
         lowStockAlert: z.number().int().min(0),
         gstNumber: z.string().trim().optional(),
+        kraPin: z.string().trim().optional(),
         defaultTaxRate: z.number().min(0).max(100),
       }),
     [t]
@@ -77,8 +81,14 @@ export default function OnboardingPage() {
   const accountForm = useForm<AccountForm>({ resolver: zodResolver(accountSchema) });
   const shopForm = useForm<ShopForm>({
     resolver: zodResolver(shopSchema),
-    defaultValues: { currencyCode: "INR", lowStockAlert: 5, defaultTaxRate: 0 },
+    // Kenya-first build: a new shop starts in shillings. Any other market
+    // just picks its own currency from the list — nothing is forced later.
+    defaultValues: { currencyCode: KENYA_CURRENCY, lowStockAlert: 5, defaultTaxRate: 0 },
   });
+  // React to the currency picked above: a KES shop registers with a KRA PIN
+  // and the word VAT, an Indian one with GSTIN and GST (region.js rules).
+  const watchedCurrency = shopForm.watch("currencyCode");
+  const isKes = watchedCurrency === KENYA_CURRENCY;
 
   async function onAccountSubmit(values: AccountForm) {
     setServerError(null);
@@ -189,16 +199,20 @@ export default function OnboardingPage() {
 
             <div className="rounded-lg border border-border p-4">
               <Toggle
-                label={t("onboarding.enableGst")}
-                description={t("onboarding.enableGstDesc")}
+                label={isKes ? t("onboarding.enableVat") : t("onboarding.enableGst")}
+                description={isKes ? t("onboarding.enableVatDesc") : t("onboarding.enableGstDesc")}
                 checked={gstEnabled}
                 onChange={setGstEnabled}
               />
               {gstEnabled && (
                 <div className="mt-4 grid grid-cols-2 gap-4">
-                  <Field label={t("onboarding.gstin")} {...shopForm.register("gstNumber")} />
+                  {isKes ? (
+                    <Field label={t("onboarding.kraPin")} maxLength={11} placeholder="P051234567X" {...shopForm.register("kraPin")} />
+                  ) : (
+                    <Field label={t("onboarding.gstin")} {...shopForm.register("gstNumber")} />
+                  )}
                   <Field
-                    label={t("onboarding.defaultGstRate")}
+                    label={isKes ? t("onboarding.defaultVatRate") : t("onboarding.defaultGstRate")}
                     type="number"
                     min={0}
                     step="0.01"

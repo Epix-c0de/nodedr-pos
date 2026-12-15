@@ -1,6 +1,7 @@
 const PDFDocument = require('pdfkit');
 
 const { formatMoney } = require('./format');
+const { usesKenyanInvoices } = require('./region');
 const GREEN = '#0d3b28';
 
 function buildPurchaseOrderPdf({ shop, order }) {
@@ -17,7 +18,11 @@ function buildPurchaseOrderPdf({ shop, order }) {
 
     doc.font('Helvetica-Bold').fontSize(18).fillColor(GREEN).text(shop.shopName, L, 40);
     doc.font('Helvetica').fontSize(9).fillColor('#66746b').text([shop.address1, shop.city, shop.state].filter(Boolean).join(', '));
-    if (shop.gstEnabled && shop.gstNumber) doc.text(`GSTIN: ${shop.gstNumber}`);
+    // Kenya prints the KRA PIN; every other region keeps the old GSTIN line.
+    const isKes = usesKenyanInvoices(shop);
+    if (isKes ? shop.gstEnabled && shop.kraPin : shop.gstEnabled && shop.gstNumber) {
+      doc.text(`${isKes ? 'KRA PIN' : 'GSTIN'}: ${isKes ? shop.kraPin : shop.gstNumber}`);
+    }
     doc.font('Helvetica-Bold').fontSize(20).fillColor('#17251d').text('PURCHASE ORDER', L, 40, { width: W, align: 'right' });
     doc.font('Helvetica').fontSize(9).fillColor('#66746b').text(`No: ${order.number}`, L, 66, { width: W, align: 'right' }).text(`Date: ${new Date(order.createdAt).toLocaleDateString('en-GB')}`, { width: W, align: 'right' });
 
@@ -25,7 +30,10 @@ function buildPurchaseOrderPdf({ shop, order }) {
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#66746b').text('SUPPLIER', L, y);
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#17251d').text(order.supplier.name, L, y + 12);
     doc.font('Helvetica').fontSize(9).fillColor('#66746b');
-    for (const line of [order.supplier.address, order.supplier.phone && `Ph: ${order.supplier.phone}`, order.supplier.email, order.supplier.gstin && `GSTIN: ${order.supplier.gstin}`].filter(Boolean)) doc.text(line, L);
+    const supplierId = isKes
+      ? order.supplier.kraPin && `KRA PIN: ${order.supplier.kraPin}`
+      : order.supplier.gstin && `GSTIN: ${order.supplier.gstin}`;
+    for (const line of [order.supplier.address, order.supplier.phone && `Ph: ${order.supplier.phone}`, order.supplier.email, supplierId].filter(Boolean)) doc.text(line, L);
     y = doc.y + 16;
 
     const cols = [

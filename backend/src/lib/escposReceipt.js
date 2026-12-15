@@ -20,7 +20,7 @@
 const { escposQr } = require('./verifactu/qr');
 
 const { formatMoney } = require('./format');
-const { usesSpanishInvoices } = require('./region');
+const { taxWording, shopTaxId } = require('./region');
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -109,7 +109,9 @@ function wrap(text, width) {
 const DRAWER_KICK = Buffer.from([ESC, 0x70, 0x00, 0x19, 0xfa]);
 
 function buildReceiptEscPos({ shop, invoice, width = 42 }) {
-  const es = usesSpanishInvoices(shop); // Spain: IVA wording and the NIF instead of India's GST
+  // India: GST (CGST/SGST) · Spain: IVA · Kenya: one VAT line — see region.js.
+  const w = taxWording(shop);
+  const id = shopTaxId(shop);
   // Only fall back to the currency CODE (e.g. "EUR") instead of the symbol
   // when the symbol itself isn't plain ASCII (€, £, ﷼, ₱, ...) — a generic
   // printer's default codepage can't render those reliably, but a 3-letter
@@ -132,8 +134,7 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
   const cityState = [shop.city, shop.state].filter(Boolean).join(', ');
   if (cityState) push(center(toPrinterText(cityState), width));
   if (shop.phone) push(center(toPrinterText(`Ph: ${shop.phone}`), width));
-  if (es && shop.vfNif) push(center(toPrinterText(`NIF: ${shop.vfNif}`), width));
-  else if (shop.gstEnabled && shop.gstNumber) push(center(toPrinterText(`GSTIN: ${shop.gstNumber}`), width));
+  if (id) push(center(toPrinterText(`${id.label}: ${id.value}`), width));
   push(rule(width));
   push(toPrinterText(date.toLocaleString()));
   push(toPrinterText(`Bill: #${invoice.invoiceNumber}`));
@@ -153,7 +154,7 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
     const qty = `${item.quantity}${item.unit ? ` ${item.unit}` : ''}`;
     push(row(`  ${qty} x ${money(item.price)}`, money(item.price * item.quantity), width));
     if (shop.gstEnabled && shop.showGst && item.taxRate > 0) {
-      push(`  ${es ? 'IVA' : 'GST'} @ ${item.taxRate}%`);
+      push(`  ${w.line} @ ${item.taxRate}%`);
     }
     for (const s of item.serials || []) push(`  S/N ${s.serial}`);
   }
@@ -165,12 +166,12 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
     push(row(label, `-${money(invoice.discountAmount)}`, width));
   }
   if (shop.gstEnabled && invoice.taxAmount > 0) {
-    if (es) {
-      push(row('IVA (incl.)', money(invoice.taxAmount), width));
-    } else {
+    if (w.split) {
       const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
       push(row('CGST (incl.)', money(half), width));
       push(row('SGST (incl.)', money(invoice.taxAmount - half), width));
+    } else {
+      push(row(w.total, money(invoice.taxAmount), width));
     }
   }
   if (invoice.loyaltyDiscount > 0) {

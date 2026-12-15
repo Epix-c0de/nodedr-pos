@@ -29,7 +29,7 @@ import { FeaturesTab } from "./FeaturesTab";
 import { IntegrationsTab } from "./IntegrationsTab";
 import { UpdatesTab } from "./UpdatesTab";
 import { VerifactuTab } from "./VerifactuTab";
-import { verifactuAvailable } from "@/lib/region";
+import { verifactuAvailable, usesKenyanInvoices, isValidKraPin } from "@/lib/region";
 
 const TABS = [
   "Company",
@@ -114,7 +114,13 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-semibold text-foreground">{t("settings.title")}</h1>
 
       <div className="flex flex-wrap gap-1 border-b border-border">
-        {TABS.filter((tabId) => tabId !== "VERI*FACTU" || verifactuAvailable(settings)).map((tabId) => (
+        {TABS.filter(
+          (tabId) =>
+            // VERI*FACTU is Spain's; Reference Data (HSN/SAC, PIN codes,
+            // IFSC) is India's — neither is offered to a Kenyan shop.
+            (tabId !== "VERI*FACTU" || verifactuAvailable(settings)) &&
+            (tabId !== "Reference Data" || !usesKenyanInvoices(settings))
+        ).map((tabId) => (
           <button
             key={tabId}
             onClick={() => setTab(tabId)}
@@ -267,44 +273,64 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
   const save = useSaver();
   const [form, setForm] = useState(settings);
   const { t } = useTranslation();
+  // A KES shop files VAT with its KRA PIN: the GSTIN/PAN fields are India's
+  // and would only invite a wrong entry here (region.js decides, once).
+  const isKes = usesKenyanInvoices(form);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <Card className="p-6">
-        <h2 className="mb-4 text-base font-semibold text-foreground">{t("settings.tax.title")}</h2>
+        <h2 className="mb-4 text-base font-semibold text-foreground">{isKes ? t("settings.tax.titleKes") : t("settings.tax.title")}</h2>
         <div className="flex flex-col gap-4">
           <Toggle
-            label={t("settings.tax.enableGst")}
-            description={t("settings.tax.enableGstDesc")}
+            label={isKes ? t("settings.tax.enableKes") : t("settings.tax.enableGst")}
+            description={isKes ? t("settings.tax.enableKesDesc") : t("settings.tax.enableGstDesc")}
             checked={form.gstEnabled}
             onChange={(v) => setForm((f) => ({ ...f, gstEnabled: v }))}
           />
           {form.gstEnabled && (
             <>
               <Toggle
-                label={t("settings.tax.showGstBreakdown")}
+                label={isKes ? t("settings.tax.showVatBreakdown") : t("settings.tax.showGstBreakdown")}
                 checked={form.showGst}
                 onChange={(v) => setForm((f) => ({ ...f, showGst: v }))}
               />
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Field
-                    label={t("settings.tax.gstin")}
-                    value={form.gstNumber ?? ""}
-                    onChange={(e) => setForm((f) => ({ ...f, gstNumber: e.target.value.toUpperCase() }))}
-                  />
-                  {form.gstNumber && (
-                    <p className={`mt-1 text-xs ${isValidGstinFormat(form.gstNumber) ? "text-success" : "text-warning"}`}>
-                      {isValidGstinFormat(form.gstNumber)
-                        ? t("settings.tax.gstinValid", {
-                            state: gstStateFromGstin(form.gstNumber) ?? t("settings.tax.unknownState"),
-                          })
-                        : t("settings.tax.gstinInvalid")}
-                    </p>
-                  )}
-                </div>
+                {isKes ? (
+                  <div>
+                    <Field
+                      label={t("settings.tax.kraPin")}
+                      value={form.kraPin ?? ""}
+                      maxLength={11}
+                      onChange={(e) => setForm((f) => ({ ...f, kraPin: e.target.value.toUpperCase() }))}
+                      placeholder="P051234567X"
+                    />
+                    {form.kraPin && (
+                      <p className={`mt-1 text-xs ${isValidKraPin(form.kraPin) ? "text-success" : "text-warning"}`}>
+                        {isValidKraPin(form.kraPin) ? t("settings.tax.kraPinValid") : t("settings.tax.kraPinInvalid")}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <Field
+                      label={t("settings.tax.gstin")}
+                      value={form.gstNumber ?? ""}
+                      onChange={(e) => setForm((f) => ({ ...f, gstNumber: e.target.value.toUpperCase() }))}
+                    />
+                    {form.gstNumber && (
+                      <p className={`mt-1 text-xs ${isValidGstinFormat(form.gstNumber) ? "text-success" : "text-warning"}`}>
+                        {isValidGstinFormat(form.gstNumber)
+                          ? t("settings.tax.gstinValid", {
+                              state: gstStateFromGstin(form.gstNumber) ?? t("settings.tax.unknownState"),
+                            })
+                          : t("settings.tax.gstinInvalid")}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <Field
-                  label={t("settings.tax.defaultGstRate")}
+                  label={isKes ? t("settings.tax.defaultVatRate") : t("settings.tax.defaultGstRate")}
                   type="number"
                   min={0}
                   step="0.01"
@@ -312,18 +338,20 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
                   onChange={(e) => setForm((f) => ({ ...f, defaultTaxRate: Number(e.target.value) }))}
                 />
               </div>
-              <div>
-                <Field
-                  label={t("settings.tax.pan")}
-                  value={form.panNumber ?? ""}
-                  onChange={(e) => setForm((f) => ({ ...f, panNumber: e.target.value.toUpperCase() }))}
-                />
-                {form.panNumber && (
-                  <p className={`mt-1 text-xs ${isValidPanFormat(form.panNumber) ? "text-success" : "text-warning"}`}>
-                    {isValidPanFormat(form.panNumber) ? t("settings.tax.panValid") : t("settings.tax.panInvalid")}
-                  </p>
-                )}
-              </div>
+              {!isKes && (
+                <div>
+                  <Field
+                    label={t("settings.tax.pan")}
+                    value={form.panNumber ?? ""}
+                    onChange={(e) => setForm((f) => ({ ...f, panNumber: e.target.value.toUpperCase() }))}
+                  />
+                  {form.panNumber && (
+                    <p className={`mt-1 text-xs ${isValidPanFormat(form.panNumber) ? "text-success" : "text-warning"}`}>
+                      {isValidPanFormat(form.panNumber) ? t("settings.tax.panValid") : t("settings.tax.panInvalid")}
+                    </p>
+                  )}
+                </div>
+              )}
             </>
           )}
           <Button
@@ -334,6 +362,7 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
                 showGst: form.showGst,
                 gstNumber: form.gstNumber || "",
                 panNumber: form.panNumber || "",
+                kraPin: form.kraPin || "",
                 defaultTaxRate: form.defaultTaxRate,
               })
             }

@@ -6,6 +6,7 @@ const { notifyStockChange } = require('../lib/webhooks');
 const { saveProductImage, fetchRemoteProductImage, readProductImage, NAME_RE: IMAGE_NAME_RE } = require('../lib/productImages');
 const { lookupProducts } = require('../lib/productLookup');
 const { importProducts, sampleCsv, COLUMNS } = require('../lib/bulkImport');
+const { TAX_CLASSES } = require('../lib/region');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -36,6 +37,10 @@ const fields = {
   purchasePrice: z.number().min(0),
   sellingPrice: z.number().min(0),
   taxRate: z.number().min(0).max(100),
+  // Kenya VAT class — STANDARD | ZERO_RATED | EXEMPT | NONE (see lib/region.js).
+  // No `.default()` here, for the same reason as taxRate above: it would make
+  // a partial update that omits it reset the class. createSchema adds it.
+  taxClass: z.enum(TAX_CLASSES),
   // A standing per-product discount — either a percent (capped at 100) or a
   // flat currency amount (capped against sellingPrice, checked in the
   // route below since that needs both fields together, not just one).
@@ -54,6 +59,7 @@ const fields = {
 const createSchema = z.object({
   ...fields,
   taxRate: fields.taxRate.default(0),
+  taxClass: fields.taxClass.default('STANDARD'),
   discountValue: fields.discountValue.default(0),
   stock: fields.stock.default(0),
   trackSerial: fields.trackSerial.default(false),

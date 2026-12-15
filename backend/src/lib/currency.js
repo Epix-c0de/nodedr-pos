@@ -1,8 +1,11 @@
 // Supported currencies and their default symbols. The active currency is
 // stored in ShopSettings; the frontend formats amounts using the symbol.
 // This is a curated set of major/regionally-relevant currencies, not the
-// full ISO 4217 list.
+// full ISO 4217 list. KES leads because this build ships Kenya-first —
+// it is only the dropdown's first entry, never a forced choice: an Indian
+// or Spanish shop keeps whatever currency its settings row already holds.
 const CURRENCIES = {
+  KES: { symbol: 'KSh', label: 'Kenyan Shilling' },
   INR: { symbol: 'Rs.', label: 'Indian Rupee' },
   USD: { symbol: '$', label: 'US Dollar' },
   EUR: { symbol: '€', label: 'Euro' },
@@ -57,7 +60,6 @@ const CURRENCIES = {
   COP: { symbol: 'COL$', label: 'Colombian Peso' },
   PEN: { symbol: 'S/', label: 'Peruvian Sol' },
   NGN: { symbol: '₦', label: 'Nigerian Naira' },
-  KES: { symbol: 'KSh', label: 'Kenyan Shilling' },
   GHS: { symbol: 'GH₵', label: 'Ghanaian Cedi' },
   MAD: { symbol: 'MAD', label: 'Moroccan Dirham' },
 };
