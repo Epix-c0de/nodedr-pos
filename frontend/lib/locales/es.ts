@@ -837,6 +837,13 @@ export const es: Record<TranslationKey, string> = {
   "display.discount": "Descuento",
   "display.gstIncluded": "GST (incluido)",
   "display.total": "Total",
+  "display.vatIncluded": "IVA (incluido)",
+  "display.justAdded": "Recién añadido",
+  "display.youSave": "Ahorras",
+  "display.offer": "Oferta",
+  "display.itemCount": "{count} artículo(s)",
+  "display.mpesaCheckPhone": "Revisa tu teléfono: te llegó el prompt de M-Pesa",
+  "display.mpesaPaid": "Pago M-Pesa recibido",
 
   "me.invalidLink": "Este enlace ya no es válido — pide uno nuevo a la tienda.",
   "me.loading": "Cargando…",

@@ -1,9 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
 import { DISPLAY_CHANNEL, type DisplayState } from "@/lib/display";
 import { useTranslation } from "@/components/I18nProvider";
+
+type ShowcaseItem = { name: string; image: string; price: number; was: number };
+
+// A product photo, or the item's initial when it has none (or it fails to load).
+function Photo({ src, name, className }: { src: string | null; name: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span aria-hidden="true" className={`flex items-center justify-center rounded-xl bg-white/10 text-5xl font-semibold text-white/40 ${className}`}>
+        {name.trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={name} onError={() => setFailed(true)} className={`rounded-xl bg-white object-contain ${className}`} />;
+}
 
 // Second-screen display for the customer. Mirrors the cashier's cart via
 // BroadcastChannel (same browser, same machine) — open it from POS Checkout
@@ -74,16 +90,74 @@ export default function CustomerDisplay() {
   // The QR may include a previous balance, so show the exact amount it encodes.
   const qrAmount = upiUri ? Number(new URLSearchParams(upiUri.split("?")[1] ?? "").get("am")) || (s?.total ?? 0) : 0;
 
-  const money = (n: number) => `${s?.symbol ?? ""} ${n.toFixed(2)}`;
-  const idle = !s || (s.lines.length === 0 && !s.thankYou);
+  // Idle screen: rotate through the shop's own product photos, offers first.
+  const [showcase, setShowcase] = useState<ShowcaseItem[]>([]);
+  const [slide, setSlide] = useState(0);
+  const [shopSymbol, setShopSymbol] = useState("");
+
+  // Read the link key once mounted; "" means the same-browser window.
+  const key = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("key") ?? "",
+    () => null,
+  );
+  const keyQuery = key ? `?key=${encodeURIComponent(key)}` : "";
+  const imageSrc = (file: string | null) => (file && key !== null ? `/api/display/image/${file}${keyQuery}` : null);
+
+  const linesNow = s?.lines ?? [];
+  const idle = !s || (linesNow.length === 0 && !s.thankYou);
+
+  // The line the cashier touched last: a new product, or a raised quantity.
+  // Adjusted during render (React's "state derived from props" pattern) —
+  // an effect doing this trips react-hooks/set-state-in-effect.
+  const [lastId, setLastId] = useState<number | null>(null);
+  const [seen, setSeen] = useState<Map<number, number>>(new Map());
+  const seenDiffers = linesNow.some((l) => (seen.get(l.id) ?? 0) !== l.qty) || seen.size !== linesNow.length;
+  if (seenDiffers) {
+    const bumped = linesNow.filter((l) => l.qty > (seen.get(l.id) ?? 0)).pop();
+    setSeen(new Map(linesNow.map((l) => [l.id, l.qty])));
+    if (bumped) setLastId(bumped.id);
+  }
+  const featured = s?.lines.find((l) => l.id === lastId) ?? s?.lines[s.lines.length - 1];
+
+  // Keep the newest line visible on a long bill.
+  const activeRow = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    // Braces matter: newer browsers return a Promise here, which is not a cleanup function.
+    activeRow.current?.scrollIntoView({ block: "nearest" });
+  }, [s, lastId]);
+
+  useEffect(() => {
+    if (key === null || !idle) return;
+    let cancelled = false;
+    fetch(`/api/display/showcase${keyQuery}`)
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d: { items: ShowcaseItem[]; symbol?: string }) => {
+        if (cancelled) return;
+        setShowcase(d.items);
+        setShopSymbol(d.symbol ?? "");
+      })
+      .catch(() => {});
+    const timer = setInterval(() => setSlide((n) => n + 1), 6000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [key, keyQuery, idle]);
+  const promo = showcase.length ? showcase[slide % showcase.length] : null;
+
+  const symbol = s?.symbol || shopSymbol;
+  const money = (n: number) =>
+    `${symbol} ${symbol === "KSh" ? n.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toFixed(2)}`;
+  const savings = s ? s.discount + s.lines.reduce((sum, l) => sum + Math.max(0, l.was - l.price) * l.qty, 0) : 0;
 
   return (
-    <main className="flex min-h-screen flex-col bg-[var(--green-950)] p-8 text-white">
+    <main className="flex h-dvh flex-col overflow-hidden bg-[var(--green-950)] p-4 text-white sm:p-8">
       <header className="flex items-baseline justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">{s?.shopName || t("display.welcome")}</h1>
         <p className="text-sm text-white/60">
           {link === "offline" && <span className="mr-3 text-amber-300">{t("display.reconnecting")}</span>}
-          {new Date().toLocaleDateString()}
+          {new Date().toLocaleDateString(s?.vat ? "en-KE" : undefined)}
         </p>
       </header>
 
@@ -113,41 +187,92 @@ export default function CustomerDisplay() {
           <p className="text-sm text-white/60">{t("display.amountPrefilled")}</p>
         </div>
       ) : idle ? (
-        <div className="flex flex-1 items-center justify-center text-center">
-          <p className="text-3xl text-white/70">{t("display.hello")}</p>
-        </div>
+        promo ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 pt-4 text-center">
+            <Photo key={promo.image} src={imageSrc(promo.image)} name={promo.name} className="min-h-0 w-full max-w-3xl flex-1" />
+            {promo.was > promo.price && (
+              <span className="rounded-full bg-amber-300 px-4 py-1 text-lg font-semibold text-neutral-900">{t("display.offer")}</span>
+            )}
+            <p className="text-3xl font-semibold sm:text-4xl">{promo.name}</p>
+            {symbol && (
+              <p className="tabular text-3xl">
+                {promo.was > promo.price && <s className="mr-3 text-white/50">{money(promo.was)}</s>}
+                {money(promo.price)}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-center">
+            <p className="text-3xl text-white/70">{t("display.hello")}</p>
+          </div>
+        )
       ) : (
-        <>
-          <ul className="my-6 flex-1 divide-y divide-white/10 overflow-y-auto" aria-label={t("display.items")}>
-            {s!.lines.map((l, i) => (
-              <li key={i} className="flex items-baseline justify-between gap-4 py-3 text-xl">
-                <span className="min-w-0 flex-1 truncate">{l.name}</span>
-                <span className="tabular text-white/60">
-                  {l.qty}{l.unit ? ` ${l.unit}` : ""} × {money(l.price)}
-                </span>
-                <span className="tabular w-36 text-right font-medium">{money(l.total)}</span>
-              </li>
-            ))}
-          </ul>
-          <footer className="rounded-2xl bg-white/10 p-6">
-            {s!.discount > 0 && (
-              <p className="tabular flex justify-between text-lg text-white/70">
-                <span>{t("display.discount")}</span>
-                <span>- {money(s!.discount)}</span>
-              </p>
-            )}
-            {s!.tax > 0 && (
-              <p className="tabular flex justify-between text-lg text-white/70">
-                <span>{t("display.gstIncluded")}</span>
-                <span>{money(s!.tax)}</span>
-              </p>
-            )}
-            <p className="tabular mt-1 flex justify-between text-5xl font-semibold tracking-[-0.03em]">
-              <span>{t("display.total")}</span>
-              <span>{money(s!.total)}</span>
+        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4 landscape:flex-row landscape:gap-8">
+          {/* M-Pesa: the customer is told to check their phone the moment the
+              cashier picks the method, and celebrations when the server has
+              confirmed Safaricom's callback (never before). */}
+          {s!.mpesa === "waiting" && (
+            <p role="status" className="rounded-2xl bg-amber-300 px-4 py-3 text-center text-xl font-semibold text-neutral-900 sm:text-2xl">
+              {t("display.mpesaCheckPhone")}
             </p>
-          </footer>
-        </>
+          )}
+          {s!.mpesa === "paid" && (
+            <p role="status" className="rounded-2xl bg-emerald-400 px-4 py-3 text-center text-xl font-semibold text-neutral-900 sm:text-2xl">
+              {t("display.mpesaPaid")}
+            </p>
+          )}
+          {featured && (
+            <section aria-label={t("display.justAdded")} className="flex min-h-0 flex-[2] flex-col rounded-3xl bg-white/5 p-4 landscape:flex-1 sm:p-6">
+              <p className="text-sm uppercase tracking-widest text-white/50">{t("display.justAdded")}</p>
+              <Photo key={featured.id} src={imageSrc(featured.image)} name={featured.name} className="my-3 min-h-0 w-full flex-1" />
+              <p className="line-clamp-2 text-2xl font-semibold sm:text-4xl">{featured.name}</p>
+              <p className="tabular mt-1 text-xl sm:text-2xl">
+                {featured.was > featured.price && <s className="mr-3 text-white/50">{money(featured.was)}</s>}
+                {money(featured.price)}
+                <span className="text-white/60"> × {featured.qty}{featured.unit ? ` ${featured.unit}` : ""}</span>
+              </p>
+            </section>
+          )}
+          <div className="flex min-h-0 flex-[3] flex-col gap-3 landscape:flex-[1.2]">
+            <p className="text-sm text-white/50">{t("display.itemCount", { count: s!.lines.length })}</p>
+            <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto" aria-label={t("display.items")}>
+              {s!.lines.map((l) => (
+                <li key={l.id} ref={l.id === featured?.id ? activeRow : undefined} className={`flex items-center gap-3 rounded-lg px-2 py-2 ${l.id === featured?.id ? "bg-white/10" : ""}`}>
+                  <Photo src={imageSrc(l.image)} name={l.name} className="h-14 w-14 shrink-0 text-xl" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-lg">{l.name}</span>
+                    <span className="tabular block text-sm text-white/60">{l.qty}{l.unit ? ` ${l.unit}` : ""} × {money(l.price)}</span>
+                  </span>
+                  <span className="tabular text-right text-lg font-medium">{money(l.total)}</span>
+                </li>
+              ))}
+            </ul>
+            <footer className="rounded-2xl bg-white/10 p-4 sm:p-6">
+              {s!.discount > 0 && (
+                <p className="tabular flex justify-between text-lg text-white/70">
+                  <span>{t("display.discount")}</span>
+                  <span>- {money(s!.discount)}</span>
+                </p>
+              )}
+              {savings > 0.005 && (
+                <p className="tabular flex justify-between text-lg text-amber-300">
+                  <span>{t("display.youSave")}</span>
+                  <span>{money(savings)}</span>
+                </p>
+              )}
+              {s!.tax > 0 && (
+                <p className="tabular flex justify-between text-lg text-white/70">
+                  <span>{t(s!.vat ? "display.vatIncluded" : "display.gstIncluded")}</span>
+                  <span>{money(s!.tax)}</span>
+                </p>
+              )}
+              <p className="tabular mt-1 flex flex-wrap justify-between gap-x-4 text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">
+                <span>{t("display.total")}</span>
+                <span className="ml-auto">{money(s!.total)}</span>
+              </p>
+            </footer>
+          </div>
+        </div>
       )}
     </main>
   );

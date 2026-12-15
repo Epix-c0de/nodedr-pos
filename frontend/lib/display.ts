@@ -5,13 +5,29 @@
 export interface DisplayState {
   shopName: string;
   symbol: string;
-  lines: { name: string; qty: number; unit: string | null; price: number; total: number }[];
+  lines: {
+    id: number;
+    name: string;
+    qty: number;
+    unit: string | null;
+    price: number;
+    // Shelf price before the product's standing discount.
+    was: number;
+    total: number;
+    // Product.imageFile, served to the display by /api/display/image.
+    image: string | null;
+  }[];
   subtotal: number;
   discount: number;
   tax: number;
+  // Kenyan shops label the tax VAT rather than GST.
+  vat?: boolean;
   total: number;
   // When set the display shows this payment QR instead of the item list.
   upiUri?: string | null;
+  // M-Pesa STK push: "waiting" tells the customer to check their phone,
+  // "paid" celebrates the confirmed payment (see MpesaPrompt / pos/page.tsx).
+  mpesa?: "waiting" | "paid" | null;
   thankYou?: boolean;
 }
 

@@ -835,6 +835,13 @@ export const en = {
   "display.discount": "Discount",
   "display.gstIncluded": "GST (included)",
   "display.total": "Total",
+  "display.vatIncluded": "VAT (included)",
+  "display.justAdded": "Just added",
+  "display.youSave": "You save",
+  "display.offer": "Offer",
+  "display.itemCount": "{count} item(s)",
+  "display.mpesaCheckPhone": "Check your phone for the M-Pesa prompt",
+  "display.mpesaPaid": "M-Pesa payment received",
 
   "me.invalidLink": "This link is not valid any more — ask the shop for a new one.",
   "me.loading": "Loading…",

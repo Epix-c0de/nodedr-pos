@@ -384,15 +384,20 @@ export default function PosPage() {
     postDisplay({
       shopName: shop?.shopName ?? "",
       symbol: sym,
-      lines: cart.map((i) => ({ name: i.product.name, qty: i.quantity, unit: i.product.unit, price: effectivePrice(i.product), total: round2(effectivePrice(i.product) * i.quantity) })),
+      lines: cart.map((i) => ({ id: i.product.id, name: i.product.name, qty: i.quantity, unit: i.product.unit, price: effectivePrice(i.product), was: i.product.sellingPrice, total: round2(effectivePrice(i.product) * i.quantity), image: i.product.imageFile })),
       subtotal: quote.subtotal,
       discount: quote.discountAmount,
       tax: quote.taxAmount,
+      vat: shop?.currencyCode === "KES",
       total: quote.total,
       upiUri: paymentMethod === "UPI" && collectTotal > 0 ? upiUri : null,
+      // M-Pesa: tell the customer to check their phone the moment the cashier
+      // picks the method, and celebrate as soon as Safaricom's callback has
+      // been confirmed by the server (mpesaPaymentId only exists then).
+      mpesa: paymentMethod === "MPESA" && collectTotal > 0 ? (mpesaPaymentId ? "paid" : "waiting") : null,
       thankYou: cart.length === 0 && !!completedSale,
     });
-  }, [cart, quote, shop?.shopName, sym, completedSale, paymentMethod, collectTotal, upiUri]);
+  }, [cart, quote, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, upiUri, mpesaPaymentId]);
 
   const maxRedeemable = customer && shop?.loyaltyEnabled ? customer.loyaltyPoints : 0;
 

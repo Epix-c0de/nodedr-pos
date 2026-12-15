@@ -569,6 +569,22 @@ test('customer display: shared by key across devices, no login for the viewer', 
   assert.equal((await admin.post('/api/display/state', { nope: 1 })).status, 400);
   assert.equal((await fetch(srv.base + '/api/display/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lines":[]}' })).status, 401);
   assert.equal((await admin.get('/api/display/link')).data.viewers, 1);
+
+  // Product photos and the idle-screen showcase live behind the same
+  // key-or-login rule as the state — a stranger with the URL gets nothing.
+  assert.equal((await anon('/api/display/showcase')).status, 401, 'no session and no key');
+  assert.equal((await anon('/api/display/showcase?key=wrong')).status, 403);
+  const sc = await anon(`/api/display/showcase?key=${link.data.key}`);
+  assert.equal(sc.status, 200);
+  assert.ok(Array.isArray(sc.data.items));
+  assert.equal(typeof sc.data.symbol, 'string');
+  for (const item of sc.data.items) {
+    assert.equal('costPrice' in item, false, 'the showcase never exposes cost price');
+    assert.equal('stock' in item, false, 'the showcase never exposes stock counts');
+  }
+  assert.equal((await anon('/api/display/image/anything.png')).status, 401);
+  assert.equal((await anon('/api/display/image/anything.png?key=wrong')).status, 403);
+  assert.equal((await anon(`/api/display/image/anything.png?key=${link.data.key}`)).status, 404, 'a file that does not exist');
 });
 
 test('orders: paid on the website -> no POS bill; pay-at-pickup -> billed in the POS; bill can be overridden', async () => {

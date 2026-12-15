@@ -12,6 +12,10 @@ const fs = require('fs');
 const path = require('path');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
+const prisma = require('../lib/prisma');
+const { readProductImage } = require('../lib/productImages');
+const { effectivePrice } = require('../lib/pricing');
+const { getSettings } = require('../lib/settings');
 
 const router = express.Router();
 const KEY_FILE = path.join(__dirname, '..', '..', 'data', 'display-key');
@@ -66,6 +70,38 @@ router.get('/state', pollLimiter, (req, res) => {
   if (vid) viewers.set(vid, Date.now());
   if (Number(req.query.since) === current.seq) return res.json({ seq: current.seq, changed: false });
   res.json({ seq: current.seq, changed: true, state: current.state });
+});
+
+// Product photos and the idle-screen showcase. A second device has no session,
+// so the display key is accepted; the same-browser window uses its login.
+const keyOrAuth = (req, res, next) => {
+  if (req.query.key === undefined) return requireAuth(req, res, next);
+  if (!keyOk(req.query.key)) return res.status(403).json({ error: 'Invalid display link' });
+  next();
+};
+
+router.get('/image/:name', keyOrAuth, (req, res) => {
+  const name = req.params.name;
+  const buf = readProductImage(name); // validates the name
+  if (!buf) return res.status(404).json({ error: 'Not found' });
+  res.set('Cache-Control', 'private, max-age=31536000, immutable');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.type(name.slice(name.lastIndexOf('.') + 1));
+  res.send(buf);
+});
+
+// Only what a shelf label shows: never cost price or stock counts.
+router.get('/showcase', keyOrAuth, async (req, res) => {
+  const products = await prisma.product.findMany({
+    where: { imageFile: { not: null }, stock: { gt: 0 } },
+    orderBy: { updatedAt: 'desc' },
+    take: 40,
+    select: { name: true, imageFile: true, sellingPrice: true, discountType: true, discountValue: true },
+  });
+  const items = products.map((p) => ({ name: p.name, image: p.imageFile, price: effectivePrice(p), was: p.sellingPrice }));
+  items.sort((a, b) => Number(b.was > b.price) - Number(a.was > a.price)); // offers first
+  const shop = await getSettings();
+  res.json({ symbol: shop?.currencySymbol || '', items: items.slice(0, 12) });
 });
 
 module.exports = router;
