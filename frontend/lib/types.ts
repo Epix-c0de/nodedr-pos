@@ -54,6 +54,7 @@ export interface ShopSettings {
   reportEmail: string | null;
   reportFrequency: "off" | "daily" | "weekly";
   syncRole: "none" | "branch" | "hub";
+  defaultCreditLimit: number | null;
 }
 
 export interface Product {
@@ -78,6 +79,10 @@ export interface Product {
   trackSerial: boolean;
   // Photo file name — shown via /api/products/image/<name>.
   imageFile: string | null;
+  wholesalePrice: number | null;
+  wholesaleMinQty: number | null;
+  bulkParentId: number | null;
+  unitsPerParent: number | null;
   warrantyMonths: number;
   reorderPoint: number;
   supplierId: number | null;
@@ -122,6 +127,9 @@ export interface Customer {
   // Kenya: the buyer's KRA PIN on B2B VAT invoices (see lib/region.js).
   kraPin: string | null;
   cardUid: string | null;
+  creditLimit: number | null;
+  priceLevel: "RETAIL" | "WHOLESALE";
+  lastRemindedAt: string | null;
   createdAt: string;
 }
 

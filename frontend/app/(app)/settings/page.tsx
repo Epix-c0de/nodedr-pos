@@ -29,6 +29,7 @@ import { FeaturesTab } from "./FeaturesTab";
 import { IntegrationsTab } from "./IntegrationsTab";
 import { UpdatesTab } from "./UpdatesTab";
 import { VerifactuTab } from "./VerifactuTab";
+import { BackupTab } from "./BackupTab";
 import { verifactuAvailable, usesKenyanInvoices, isValidKraPin } from "@/lib/region";
 
 const TABS = [
@@ -46,6 +47,7 @@ const TABS = [
   "VERI*FACTU",
   "Password",
   "Staff",
+  "Backup",
   "Updates",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -65,6 +67,7 @@ const TAB_LABELS: Record<Tab, TranslationKey> = {
   "VERI*FACTU": "settings.tabs.verifactu",
   Password: "settings.tabs.password",
   Staff: "settings.tabs.staff",
+  Backup: "backup.tab",
   Updates: "settings.tabs.updates",
 };
 
@@ -149,6 +152,7 @@ export default function SettingsPage() {
       {tab === "VERI*FACTU" && (verifactuAvailable(settings) ? <VerifactuTab /> : <p className="max-w-2xl text-sm text-foreground-muted">VERI*FACTU applies only to shops in Spain, which invoice in euros. Set the shop currency to EUR under Company to use it.</p>)}
       {tab === "Password" && <PasswordTab />}
       {tab === "Staff" && <UsersPanel />}
+      {tab === "Backup" && <BackupTab />}
       {tab === "Updates" && <UpdatesTab />}
     </div>
   );

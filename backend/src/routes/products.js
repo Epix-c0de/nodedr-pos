@@ -51,6 +51,10 @@ const fields = {
   warrantyMonths: z.number().int().min(0).max(240),
   reorderPoint: z.number().min(0).max(1_000_000),
   supplierId: z.number().int().positive().nullable(),
+  wholesalePrice: z.number().min(0).nullable(),
+  wholesaleMinQty: z.number().positive().max(1_000_000).nullable(),
+  bulkParentId: z.number().int().positive().nullable(),
+  unitsPerParent: z.number().positive().max(1_000_000).nullable(),
   // Photo: a PNG/JPEG/WebP data URL to set it, null to remove it. `imageUrl` is
   // the online-lookup suggestion (allow-listed hosts only, fetched server-side).
   image: z.string().max(1_200_000).nullable(),
@@ -68,6 +72,10 @@ const createSchema = z.object({
   supplierId: fields.supplierId.default(null),
   image: fields.image.optional(),
   imageUrl: fields.imageUrl.optional(),
+  wholesalePrice: fields.wholesalePrice.default(null),
+  wholesaleMinQty: fields.wholesaleMinQty.default(null),
+  bulkParentId: fields.bulkParentId.default(null),
+  unitsPerParent: fields.unitsPerParent.default(null),
 });
 const updateSchema = z.object(fields).partial();
 
@@ -114,6 +122,24 @@ function normalizeDiscount(data) {
     throw httpError('Flat discount cannot exceed the selling price', 400);
   }
   return data;
+}
+
+// A bulk link needs a pack size, and the chain of packs must not loop.
+async function checkBulkLink(id, data) {
+  if (data.bulkParentId === undefined) return;
+  if (data.bulkParentId === null) {
+    data.unitsPerParent = null;
+    return;
+  }
+  const current = id ? await prisma.product.findUnique({ where: { id } }) : null;
+  if (!(data.unitsPerParent ?? current?.unitsPerParent)) throw httpError('Say how many units one bulk pack makes', 400);
+  let next = data.bulkParentId;
+  for (let depth = 0; next; depth++) {
+    if (next === id || depth > 10) throw httpError('A product cannot be packed from itself', 400);
+    const parent = await prisma.product.findUnique({ where: { id: next } });
+    if (!parent) throw httpError('Bulk product not found', 404);
+    next = parent.bulkParentId;
+  }
 }
 
 // GET /api/products?q=search
@@ -225,6 +251,7 @@ router.post('/', requirePerm('inventory'), async (req, res) => {
 
   let data;
   try {
+    await checkBulkLink(null, parsed.data);
     data = await applyImage(normalizeDiscount(parsed.data));
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });
@@ -243,6 +270,7 @@ router.put('/:id', requirePerm('inventory'), async (req, res) => {
   }
   let data;
   try {
+    await checkBulkLink(id, parsed.data);
     data = await applyImage(normalizeDiscount(parsed.data));
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });

@@ -7,7 +7,7 @@ const { round2 } = require('../lib/pricing');
 
 const { publicBaseUrl, httpError } = require('../lib/http');
 const { getSettings } = require('../lib/settings');
-const { normalizePhone, isValidKraPin } = require('../lib/region');
+const { normalizePhone, isValidKraPin, withCountryPrefix } = require('../lib/region');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -19,7 +19,13 @@ const customerSchema = z.object({
   // Kenya: the buyer's KRA PIN, printed on B2B VAT invoices. Structural check
   // only (see region.js) — same philosophy as the GSTIN rule above.
   kraPin: z.string().trim().toUpperCase().max(20).optional().or(z.literal('')),
+  creditLimit: z.number().min(0).max(100_000_000).nullable().optional(),
+  priceLevel: z.enum(['RETAIL', 'WHOLESALE']).optional(),
 });
+
+// Only an admin decides who gets more credit or wholesale prices.
+const changesTerms = (data) => data.creditLimit !== undefined || data.priceLevel !== undefined;
+const termsRefused = { error: 'Only an admin can set credit limits and price levels', code: 'PERMISSION_DENIED' };
 
 // A Kenyan number is stored once, canonically (2547XXXXXXXX), so the same
 // person is one record whether the cashier types 0712 345 678, 712345678 or
@@ -38,6 +44,20 @@ function kraPinError(data) {
   }
   return null;
 }
+
+// POST /api/customers/:id/reminder — a WhatsApp message about the balance,
+// sent by the shopkeeper from their own WhatsApp.
+router.post('/:id/reminder', requirePerm('customers'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid customer id' });
+  const [customer, shop] = await Promise.all([prisma.customer.findUnique({ where: { id } }), getSettings()]);
+  if (!customer || !shop) return res.status(404).json({ error: 'Customer not found' });
+  if (!(customer.totalDue >= 0.01)) return res.status(400).json({ error: 'This customer has no outstanding due' });
+  const text = `Hello ${customer.name}, this is a friendly reminder from ${shop.shopName}: your balance is ${shop.currencySymbol} ${customer.totalDue.toFixed(2)}. Kindly clear it when you can. Thank you.`;
+  const phone = withCountryPrefix(shop, customer.phone.replace(/\D/g, ''));
+  await prisma.customer.update({ where: { id }, data: { lastRemindedAt: new Date() } });
+  res.json({ text, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(text)}` });
+});
 
 // GET /api/customers?q=search
 router.get('/', async (req, res) => {
@@ -132,9 +152,10 @@ router.get('/:id/portal-link', async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
   const customer = await prisma.customer.findUnique({ where: { id } });
   if (!customer) return res.status(404).json({ error: 'Customer not found' });
+  const shop = await getSettings();
   const origin = publicBaseUrl(req);
   const url = `${origin.replace(/\/$/, '')}/me/${makePortalToken(id)}`;
-  res.json({ url, whatsappUrl: `https://wa.me/${customer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Your loyalty & receipts page: ${url}`)}` });
+  res.json({ url, whatsappUrl: `https://wa.me/${withCountryPrefix(shop, customer.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Your loyalty & receipts page: ${url}`)}` });
 });
 
 router.post('/', requirePerm('customers'), async (req, res) => {
@@ -142,6 +163,7 @@ router.post('/', requirePerm('customers'), async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  if (changesTerms(parsed.data) && req.user.role !== 'admin') return res.status(403).json(termsRefused);
   const pinErr = kraPinError(parsed.data);
   if (pinErr) return res.status(400).json({ error: pinErr });
 
@@ -214,6 +236,7 @@ router.put('/:id', requirePerm('customers'), async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  if (changesTerms(parsed.data) && req.user.role !== 'admin') return res.status(403).json(termsRefused);
   const pinErr = kraPinError(parsed.data);
   if (pinErr) return res.status(400).json({ error: pinErr });
   const data = { ...parsed.data };

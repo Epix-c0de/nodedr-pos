@@ -52,6 +52,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json /app/prisma.config.js ./
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/src ./src
+COPY scripts ./scripts
 
 EXPOSE 4000
 

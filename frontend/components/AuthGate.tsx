@@ -8,7 +8,9 @@ import type { AuthUser } from "@/lib/types";
 
 // Customer-facing pages (the loyalty portal) are opened by people who
 // have no account — they must never be bounced to the staff login.
-const PUBLIC_PREFIXES = ["/me/"];
+// The customer display is the same: a tablet or phone opens it with the secret
+// link key, which the API checks, and never signs in.
+const PUBLIC_PREFIXES = ["/me/", "/display"];
 const isPublic = (p: string) => PUBLIC_PREFIXES.some((x) => p === x || p.startsWith(x.endsWith("/") ? x : x + "/") || p === x.replace(/\/$/, ""));
 
 export function AuthGate({ children }: { children: React.ReactNode }) {

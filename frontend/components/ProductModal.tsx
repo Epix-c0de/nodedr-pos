@@ -52,6 +52,10 @@ function buildProductSchema(t: TranslateFn) {
     warrantyMonths: z.number().int().min(0).max(240),
     reorderPoint: z.number().min(0),
     supplierId: z.number().int().positive().nullable(),
+    wholesalePrice: z.number().min(0, t("productModal.errMin0")).nullable(),
+    wholesaleMinQty: z.number().positive().nullable(),
+    bulkParentId: z.number().int().positive().nullable(),
+    unitsPerParent: z.number().positive().nullable(),
   });
 }
 type ProductForm = z.infer<ReturnType<typeof buildProductSchema>>;
@@ -115,6 +119,10 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
       warrantyMonths: product?.warrantyMonths ?? 0,
       reorderPoint: product?.reorderPoint ?? 0,
       supplierId: product?.supplierId ?? null,
+      wholesalePrice: product?.wholesalePrice ?? null,
+      wholesaleMinQty: product?.wholesaleMinQty ?? null,
+      bulkParentId: product?.bulkParentId ?? null,
+      unitsPerParent: product?.unitsPerParent ?? null,
     },
   });
 
@@ -152,6 +160,8 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
   }
 
   const gst = shop?.gstEnabled;
+  const optionalNumber = { setValueAs: (v: unknown) => (v === "" || v == null ? null : Number(v)) };
+  const bulkParentId = useWatch({ control, name: "bulkParentId" });
   // Kenya: no HSN codes (India's goods classification) and no GST slabs —
   // instead the VAT class decides whether the line carries output tax.
   const isKes = usesKenyanInvoices(shop);
@@ -308,6 +318,23 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
               {...register("sellingPrice", { valueAsNumber: true })}
             />
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label={t("productModal.wholesalePrice")} type="number" step="0.01" min={0} error={errors.wholesalePrice?.message} {...register("wholesalePrice", optionalNumber)} />
+            <Field label={t("productModal.wholesaleMinQty")} type="number" step="0.001" min={0} error={errors.wholesaleMinQty?.message} {...register("wholesaleMinQty", optionalNumber)} />
+          </div>
+          <fieldset className="grid grid-cols-1 gap-4 rounded-xl border border-border p-4 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-semibold">{t("productModal.bulkLegend")}</legend>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              {t("productModal.bulkParent")}
+              <select key={products ? "ready" : "loading"} className="rounded-lg border border-border bg-surface px-3 py-2.5 text-sm" {...register("bulkParentId", optionalNumber)}>
+                <option value="">{t("productModal.none")}</option>
+                {(products ?? []).filter((p) => p.id !== product?.id).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+            {bulkParentId && <Field label={t("productModal.unitsPerParent")} type="number" step="0.001" min={0} error={errors.unitsPerParent?.message} {...register("unitsPerParent", optionalNumber)} />}
+          </fieldset>
           <div>
             <label className="mb-1.5 block text-sm font-medium text-foreground">
               {t("productModal.standingDiscount")}

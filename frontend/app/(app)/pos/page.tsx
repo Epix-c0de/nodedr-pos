@@ -12,6 +12,7 @@ import { ReturnPanel, type ReturnDraftLine } from "@/components/ReturnPanel";
 import { CameraScannerModal } from "@/components/CameraScannerModal";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { useProducts } from "@/hooks/useProducts";
+import { useExpiring } from "@/hooks/useStock";
 import { useShopSettings } from "@/hooks/useShopSettings";
 import { useToast } from "@/components/Toast";
 import { useTranslation } from "@/components/I18nProvider";
@@ -19,7 +20,7 @@ import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { api, ApiError, describeApiError } from "@/lib/api";
 import { formatMoney, round2, currencySymbolOf } from "@/lib/format";
 import { openReceiptPrint } from "@/lib/print";
-import { effectivePrice, quoteSale } from "@/lib/quote";
+import { effectivePrice, quoteSale, unitPrice } from "@/lib/quote";
 import { postDisplay } from "@/lib/display";
 import { paymentSoundEnabled, playPaymentConfirmation, setPaymentSoundEnabled } from "@/lib/paymentSound";
 import { resolveScan } from "@/lib/scanResolve";
@@ -100,9 +101,15 @@ export default function PosPage() {
   const sym = currencySymbolOf(shop);
   const money = (n: number) => formatMoney(n, sym);
 
+  // A looked-up wholesale customer gets wholesale prices on every line.
+  const wholesaleCustomer = customer?.priceLevel === "WHOLESALE";
+  const priceOf = useCallback((i: CartItem) => unitPrice(i.product, i.quantity, wholesaleCustomer), [wholesaleCustomer]);
+  const { data: expiring } = useExpiring(0);
+  const expiredIds = useMemo(() => new Set((expiring ?? []).filter((b) => b.expired).map((b) => b.productId)), [expiring]);
+
   const quote = useMemo(
-    () => quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings: shop }),
-    [cart, discountType, discountValue, pointsRedeemed, shop]
+    () => quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings: shop, wholesaleCustomer }),
+    [cart, discountType, discountValue, pointsRedeemed, shop, wholesaleCustomer]
   );
 
   // Old due the cashier is folding into this bill (capped at what's owed).
@@ -384,7 +391,7 @@ export default function PosPage() {
     postDisplay({
       shopName: shop?.shopName ?? "",
       symbol: sym,
-      lines: cart.map((i) => ({ id: i.product.id, name: i.product.name, qty: i.quantity, unit: i.product.unit, price: effectivePrice(i.product), was: i.product.sellingPrice, total: round2(effectivePrice(i.product) * i.quantity), image: i.product.imageFile })),
+      lines: cart.map((i) => ({ id: i.product.id, name: i.product.name, qty: i.quantity, unit: i.product.unit, price: priceOf(i), was: i.product.sellingPrice, total: round2(priceOf(i) * i.quantity), image: i.product.imageFile })),
       subtotal: quote.subtotal,
       discount: quote.discountAmount,
       tax: quote.taxAmount,
@@ -397,7 +404,7 @@ export default function PosPage() {
       mpesa: paymentMethod === "MPESA" && collectTotal > 0 ? (mpesaPaymentId ? "paid" : "waiting") : null,
       thankYou: cart.length === 0 && !!completedSale,
     });
-  }, [cart, quote, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, upiUri, mpesaPaymentId]);
+  }, [cart, quote, priceOf, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, upiUri, mpesaPaymentId]);
 
   const maxRedeemable = customer && shop?.loyaltyEnabled ? customer.loyaltyPoints : 0;
 
@@ -573,6 +580,7 @@ export default function PosPage() {
                       <td className="py-2.5 pr-4 font-medium text-foreground">
                         {item.product.name}
                         {item.product.unit && <span className="ml-1.5 font-normal text-foreground/40">({item.product.unit})</span>}
+                        {expiredIds.has(item.product.id) && <div role="alert" className="mt-0.5 text-xs font-semibold text-danger">{t("pos.expiredWarning")}</div>}
                         {item.serials && item.serials.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.serials.map((sn) => (
@@ -629,7 +637,8 @@ export default function PosPage() {
                         )}
                       </td>
                       <td className="py-2.5 pr-4 text-right text-foreground/70">
-                        {money(effectivePrice(item.product))}
+                        {money(priceOf(item))}
+                        {priceOf(item) < effectivePrice(item.product) && <div className="text-xs font-medium text-brand">{t("pos.wholesale")}</div>}
                         {item.product.discountType && item.product.discountValue > 0 && (
                           <div className="text-xs text-success">
                             -{item.product.discountType === "percent" ? `${item.product.discountValue}%` : money(item.product.discountValue)}
@@ -643,7 +652,7 @@ export default function PosPage() {
                         <td className="py-2.5 pr-4 text-right text-foreground/50">{taxRateFor(item.product, shop)}%</td>
                       )}
                       <td className="py-2.5 pr-4 text-right font-medium text-foreground">
-                        {money(effectivePrice(item.product) * item.quantity)}
+                        {money(priceOf(item) * item.quantity)}
                       </td>
                       <td className="py-2.5 text-right">
                         <button

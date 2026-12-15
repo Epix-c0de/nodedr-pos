@@ -52,6 +52,7 @@ const fields = {
   termsText: z.string().trim().max(600).optional().or(z.literal('')),
   cashDrawer: z.boolean(),
   serialTracking: z.boolean(),
+  defaultCreditLimit: z.number().min(0).max(100_000_000).nullable(),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -73,6 +74,7 @@ const createSchema = z.object({
   invoiceLayout: fields.invoiceLayout.default('receipt'),
   cashDrawer: fields.cashDrawer.default(false),
   serialTracking: fields.serialTracking.default(false),
+  defaultCreditLimit: fields.defaultCreditLimit.default(null),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

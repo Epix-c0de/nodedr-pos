@@ -420,6 +420,7 @@ async function performCheckoutOnce(body, ctx = {}) {
         discountValue: body.discountValue,
         pointsRedeemed,
         settings,
+        wholesaleCustomer: customer?.priceLevel === 'WHOLESALE',
       });
 
       const saleTotal = computed.totalAmount;
@@ -515,6 +516,18 @@ async function performCheckoutOnce(body, ctx = {}) {
           new Error('A customer (with phone number) is required to record a due/partial-payment amount'),
           { status: 400 }
         );
+      }
+
+      // Credit limit: a bill that adds to the debt may not push it past the limit.
+      if (dueAmount > 0) {
+        const limit = customer.creditLimit ?? settings.defaultCreditLimit;
+        const owing = round2(customer.totalDue + dueAmount - previousDuePaid);
+        if (limit != null && owing > limit + 0.005) {
+          throw Object.assign(
+            new Error(`Credit limit reached: ${customer.name} would owe ${owing}, the limit is ${limit}`),
+            { status: 409, code: 'CREDIT_LIMIT' }
+          );
+        }
       }
 
       const openShift = ctx.user ? await tx.shift.findFirst({ where: { userId: ctx.user.id, closedAt: null }, select: { id: true } }) : null;

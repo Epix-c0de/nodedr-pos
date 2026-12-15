@@ -16,7 +16,18 @@ export function effectivePrice(product: Product): number {
   return round2(product.sellingPrice - amt);
 }
 
+// Mirrors backend unitPrice(): the wholesale price applies to wholesale
+// customers, or from wholesaleMinQty units, whenever it beats the retail price.
+export function unitPrice(product: Product, quantity: number, wholesaleCustomer = false): number {
+  const retail = effectivePrice(product);
+  const { wholesalePrice, wholesaleMinQty } = product;
+  if (wholesalePrice == null) return retail;
+  const qualifies = wholesaleCustomer || ((wholesaleMinQty ?? 0) > 0 && quantity + 1e-9 >= wholesaleMinQty!);
+  return qualifies ? Math.min(retail, wholesalePrice) : retail;
+}
+
 export interface QuoteInput {
+  wholesaleCustomer?: boolean;
   cart: CartItem[];
   discountType: "percent" | "amount" | null;
   discountValue: number;
@@ -43,8 +54,8 @@ export interface Quote {
 // on-screen breakup, never added on top of it. The rate per line comes from
 // region.js's taxRateFor(), so Kenya's VAT classes (zero-rated / exempt /
 // not-VAT) charge 0 exactly as the server will.
-export function quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings }: QuoteInput): Quote {
-  const effectivePrices = cart.map((c) => effectivePrice(c.product));
+export function quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings, wholesaleCustomer }: QuoteInput): Quote {
+  const effectivePrices = cart.map((c) => unitPrice(c.product, c.quantity, wholesaleCustomer));
   const bases = cart.map((c, i) => round2(effectivePrices[i] * c.quantity));
   const subtotal = round2(bases.reduce((a, b) => a + b, 0));
 

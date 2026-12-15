@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, CreditCard, MessageCircle, Plus, Search, Star, X } from "lucide-react";
+import { BellRing, Check, CreditCard, MessageCircle, Plus, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { api, describeApiError } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,8 @@ import { useCustomers, useCreateCustomer, useSettleDue } from "@/hooks/useCustom
 import { useShopSettings } from "@/hooks/useShopSettings";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { ApiError } from "@/lib/api";
-import { can } from "@/lib/perm";
+import { can, isAdmin } from "@/lib/perm";
+import { CustomerTermsModal, DefaultCreditLimit } from "@/components/CustomerTerms";
 import { useMe } from "@/hooks/useAuth";
 import { useTranslation } from "@/components/I18nProvider";
 import type { Customer } from "@/lib/types";
@@ -53,6 +54,23 @@ export default function CustomersPage() {
   const canEdit = can(me, "customers");
   const qc = useQueryClient();
   const [cardTarget, setCardTarget] = useState<Customer | null>(null);
+  const [termsTarget, setTermsTarget] = useState<Customer | null>(null);
+
+  async function remind(c: Customer) {
+    // Opened before the request so the browser does not block it as a popup.
+    const tab = window.open("", "_blank");
+    try {
+      const r = await api.post<{ whatsappUrl: string }>(`/customers/${c.id}/reminder`, {});
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = r.whatsappUrl;
+      } else window.open(r.whatsappUrl, "_blank", "noopener");
+      qc.invalidateQueries({ queryKey: queryKeys.customers });
+    } catch (err) {
+      tab?.close();
+      show(describeApiError(err, t("credit.failed")), "error");
+    }
+  }
 
   async function shareLink(c: Customer) {
     try {
@@ -140,6 +158,8 @@ export default function CustomersPage() {
         </Card>
       )}
 
+      {isAdmin(me) && shop && <DefaultCreditLimit settings={shop} />}
+
       <Card className="p-5">
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-border px-3 py-2">
           <Search className="h-4 w-4 text-foreground/40" aria-hidden="true" />
@@ -175,7 +195,10 @@ export default function CustomersPage() {
               <tbody className="divide-y divide-border">
                 {customers.map((c) => (
                   <tr key={c.id}>
-                    <td className="py-2.5 pr-4 font-medium text-foreground">{c.name}</td>
+                    <td className="py-2.5 pr-4 font-medium text-foreground">
+                      {c.name}
+                      {c.priceLevel === "WHOLESALE" && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">{t("credit.wholesale")}</span>}
+                    </td>
                     <td className="py-2.5 pr-4 text-foreground/70">{c.phone}</td>
                     <td className="py-2.5 pr-4 text-right text-foreground/70">{c.visits}</td>
                     <td className="py-2.5 pr-4 text-right text-foreground/70">{formatMoney(c.totalSpent, sym)}</td>
@@ -199,6 +222,11 @@ export default function CustomersPage() {
                           >
                             <Check className="h-4 w-4" aria-hidden="true" />
                           </button>
+                          {canEdit && (
+                            <button type="button" onClick={() => remind(c)} aria-label={t("credit.remindAria", { name: c.name })} title={c.lastRemindedAt ? t("credit.lastReminded", { date: new Date(c.lastRemindedAt).toLocaleDateString() }) : t("credit.remind")} className="text-foreground/40 hover:text-brand">
+                              <BellRing className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-foreground/30">—</span>
@@ -226,6 +254,11 @@ export default function CustomersPage() {
                         <button type="button" aria-label={t("customers.shareAria", { name: c.name })} title={t("customers.shareTitle")} onClick={() => shareLink(c)} className="text-foreground/40 hover:text-brand">
                           <MessageCircle className="h-4 w-4" aria-hidden="true" />
                         </button>
+                        {isAdmin(me) && (
+                          <button type="button" aria-label={t("credit.termsAria", { name: c.name })} title={t("credit.terms")} onClick={() => setTermsTarget(c)} className="text-foreground/40 hover:text-brand">
+                            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
                         {canEdit && (
                           <button type="button" aria-label={t("customers.linkCardAria", { name: c.name })} title={c.cardUid ? t("customers.cardLinkedTitle") : t("customers.linkCardTitle")} onClick={() => setCardTarget(c)} className={c.cardUid ? "text-brand" : "text-foreground/40 hover:text-brand"}>
                             <CreditCard className="h-4 w-4" aria-hidden="true" />
@@ -254,6 +287,7 @@ export default function CustomersPage() {
         </Modal>
       )}
       {settleTarget && <SettleDueModal customer={settleTarget} sym={sym} onClose={() => setSettleTarget(null)} />}
+      {termsTarget && <CustomerTermsModal customer={termsTarget} onClose={() => setTermsTarget(null)} />}
     </div>
   );
 }

@@ -32,6 +32,10 @@ const displayRoutes = require('./routes/display');
 const announcementRoutes = require('./routes/announcements');
 const purchasingRoutes = require('./routes/purchasing');
 const emailReportRoutes = require('./routes/emailReports');
+const backupRoutes = require('./routes/backup');
+const stockRoutes = require('./routes/stock');
+const expenseRoutes = require('./routes/expenses');
+const { startBackups } = require('./lib/backup');
 const { startScheduler } = require('./lib/scheduler');
 const { startSubmitter } = require('./lib/verifactu/service');
 const verifactuRoutes = require('./routes/verifactu');
@@ -121,6 +125,9 @@ app.use('/api/webhooks', integrationRoutes.hook);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/display', displayRoutes);
 app.use('/api/verifactu', verifactuRoutes);
+app.use('/api/backup', backupRoutes);
+app.use('/api/stock', stockRoutes);
+app.use('/api/expenses', expenseRoutes);
 
 // MCP over Streamable HTTP — authenticated with an API key (Bearer), tools
 // limited to that key's scopes. Same rate budget as the External API.
@@ -176,6 +183,7 @@ function ensureFirewallRules() {
 app.listen(PORT, () => {
   console.log(`nodedr-pos backend listening on port ${PORT}`);
   startScheduler();
+  startBackups();
   startSubmitter();
   startSync();
   ensureFirewallRules();

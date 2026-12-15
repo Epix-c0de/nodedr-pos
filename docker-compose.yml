@@ -38,6 +38,8 @@ services:
       # must run in the shop's zone or "today" drifts. Default matches the
       # Kenya-first build; override TZ in .env for a shop elsewhere.
       TZ: "${TZ:-Africa/Nairobi}"
+      # Daily backups are written here (the folder mounted below).
+      BACKUP_DIR: "/app/backups"
       # Spain VERI*FACTU (Settings > VERI*FACTU). The producer identifier is a legal fact only the software
       # producer can supply; leave it unset and Settings reports exactly what is missing. See docs/verifactu.md.
       VERIFACTU_PRODUCER_ID: "${VERIFACTU_PRODUCER_ID:-}"
@@ -65,6 +67,9 @@ services:
     # up / resetting data.
     volumes:
       - data:/app/data
+      # Point BACKUP_HOST_DIR at a USB disk or synced folder so backups survive
+      # the loss of this computer.
+      - ${BACKUP_HOST_DIR:-./backups}:/app/backups
       # Direct-USB thermal printing (see backend/src/lib/escposUsb.js) needs
       # the backend to see the host's USB device nodes. Bind-mounting the
       # whole /dev/bus/usb tree (not `devices:` with a literal path, which

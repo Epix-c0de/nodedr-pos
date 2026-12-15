@@ -123,6 +123,12 @@ model ShopSettings {
   vfCertPassEnc   String?
   vfCertSubject   String?
   vfCertExpires   DateTime?
+  // Most a customer may owe unless they have their own limit. Null = no limit.
+  defaultCreditLimit Float?
+  // Daily backup (see lib/backup.js).
+  backupEnabled  Boolean   @default(true)
+  backupKeep     Int       @default(14)
+  backupLastAt   DateTime?
 }
 
 model Product {
@@ -159,6 +165,15 @@ model Product {
   supplierId    Int?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  // Second price, used for wholesale customers, or for anyone buying at least wholesaleMinQty.
+  wholesalePrice  Float?
+  wholesaleMinQty Float?
+  // Break bulk: one unit of bulkParent opens into unitsPerParent of this product.
+  bulkParentId    Int?
+  unitsPerParent  Float?
+  bulkParent      Product?     @relation("BulkPack", fields: [bulkParentId], references: [id], onDelete: SetNull)
+  bulkChildren    Product[]    @relation("BulkPack")
+  batches         Batch[]
   invoiceItems  InvoiceItem[]
   returnItems   ReturnItem[]
   serials       SerialUnit[]
@@ -219,6 +234,9 @@ model Customer {
   // identifies the customer at checkout.
   cardUid       String?   @unique
   createdAt     DateTime  @default(now())
+  creditLimit    Float? // overrides ShopSettings.defaultCreditLimit
+  priceLevel     String    @default("RETAIL") // RETAIL | WHOLESALE
+  lastRemindedAt DateTime?
   invoices      Invoice[]
   duePayments   CustomerDuePayment[]
   returns       Return[]
@@ -660,4 +678,42 @@ model VerifactuRecord {
   @@index([invoiceId])
   @@index([status, nextAttemptAt])
   @@map("verifactu_records")
+}
+
+// A delivery with an expiry date. What is left of it is worked out from the
+// product's stock (earliest expiry sells first) — see lib/batches.js.
+model Batch {
+  id         Int      @id @default(autoincrement())
+  productId  Int
+  code       String?
+  expiryDate String // YYYY-MM-DD
+  quantity   Float
+  createdAt  DateTime @default(now())
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+// Audit trail of bulk packs opened into smaller units.
+model StockConversion {
+  id             Int      @id @default(autoincrement())
+  parentId       Int
+  childId        Int
+  parentQuantity Float
+  childQuantity  Float
+  userName       String?
+  createdAt      DateTime @default(now())
+}
+
+model Expense {
+  id        Int      @id @default(autoincrement())
+  date      String // YYYY-MM-DD, shop local
+  category  String
+  amount    Float
+  note      String?
+  paidBy    String   @default("CASH") // CASH | MPESA | BANK | STOCK (non-cash write-off)
+  userName  String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
 }

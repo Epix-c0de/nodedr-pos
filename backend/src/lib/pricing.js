@@ -50,6 +50,17 @@ function effectivePrice(product) {
   return round2(product.sellingPrice - amt);
 }
 
+// The wholesale price applies to wholesale customers, or to anyone buying at
+// least wholesaleMinQty. It is not stacked on the standing discount: the
+// customer pays whichever of the two is lower.
+function unitPrice(product, quantity, wholesaleCustomer = false) {
+  const retail = effectivePrice(product);
+  const { wholesalePrice, wholesaleMinQty } = product;
+  if (wholesalePrice == null) return retail;
+  const qualifies = wholesaleCustomer || (wholesaleMinQty > 0 && quantity + 1e-9 >= wholesaleMinQty);
+  return qualifies ? Math.min(retail, wholesalePrice) : retail;
+}
+
 /**
  * @param {Array<{product, quantity}>} lines  product = catalog row (authoritative price/tax)
  * @param {object} opts { discountType, discountValue, pointsRedeemed, settings }
@@ -58,7 +69,10 @@ function effectivePrice(product) {
 function computeSale(lines, opts) {
   const { discountType = null, discountValue = 0, pointsRedeemed = 0, settings } = opts;
 
-  const effectivePrices = lines.map((l) => effectivePrice(l.product));
+  // The minimum quantity counts every line of the same product together.
+  const perProduct = new Map();
+  for (const l of lines) perProduct.set(l.product.id, (perProduct.get(l.product.id) || 0) + l.quantity);
+  const effectivePrices = lines.map((l) => unitPrice(l.product, perProduct.get(l.product.id), opts.wholesaleCustomer));
   // MRP-inclusive line totals — this IS what the customer pays before any
   // order-level discount, not a pre-tax figure to add GST onto.
   const bases = lines.map((l, i) => round2(effectivePrices[i] * l.quantity));
@@ -131,4 +145,4 @@ function computeSale(lines, opts) {
   };
 }
 
-module.exports = { computeSale, round2, effectivePrice };
+module.exports = { computeSale, round2, effectivePrice, unitPrice };
