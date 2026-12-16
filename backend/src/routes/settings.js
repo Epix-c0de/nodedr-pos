@@ -4,6 +4,7 @@ const prisma = require('../lib/prisma');
 const { requireAuth, requireAdmin, requirePasswordConfirm, readSession } = require('../middleware/auth');
 const { CURRENCIES, symbolFor } = require('../lib/currency');
 const { saveSignature } = require('../lib/signatures');
+const { saveProductImage } = require('../lib/productImages');
 
 const { getSettings } = require('../lib/settings');
 const { KENYA_CURRENCY, isValidKraPin } = require('../lib/region');
@@ -53,6 +54,10 @@ const fields = {
   cashDrawer: z.boolean(),
   serialTracking: z.boolean(),
   defaultCreditLimit: z.number().min(0).max(100_000_000).nullable(),
+  // Customer display branding (see Settings > Customer display).
+  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0a7f3f').nullable(),
+  displayWhatsapp: z.string().trim().max(30).regex(/^[+\d][\d\s-]*$/, 'Digits only').nullable().or(z.literal('')).optional(),
+  displayReceiptQr: z.boolean(),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -75,6 +80,8 @@ const createSchema = z.object({
   cashDrawer: fields.cashDrawer.default(false),
   serialTracking: fields.serialTracking.default(false),
   defaultCreditLimit: fields.defaultCreditLimit.default(null),
+  displayReceiptQr: fields.displayReceiptQr.default(true),
+  brandColor: fields.brandColor.default(null),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply
@@ -178,6 +185,27 @@ router.delete('/signature', requireAuth, requireAdmin, requirePasswordConfirm, a
   const existing = await getSettings();
   if (!existing) return res.status(404).json({ error: 'No shop settings' });
   await prisma.shopSettings.update({ where: { id: existing.id }, data: { signatureFile: null } });
+  res.status(204).end();
+});
+
+// PUT /api/settings/logo — the shop logo (PNG/JPEG/WebP data URL, max 800 KB),
+// shown on the customer display.
+router.put('/logo', requireAuth, requireAdmin, requirePasswordConfirm, async (req, res) => {
+  const existing = await getSettings();
+  if (!existing) return res.status(404).json({ error: 'No shop settings' });
+  try {
+    const file = saveProductImage(req.body?.image);
+    const updated = await prisma.shopSettings.update({ where: { id: existing.id }, data: { logoFile: file } });
+    res.json({ logoFile: updated.logoFile });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+router.delete('/logo', requireAuth, requireAdmin, requirePasswordConfirm, async (req, res) => {
+  const existing = await getSettings();
+  if (!existing) return res.status(404).json({ error: 'No shop settings' });
+  await prisma.shopSettings.update({ where: { id: existing.id }, data: { logoFile: null } });
   res.status(204).end();
 });
 

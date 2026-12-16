@@ -1,7 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
-
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
@@ -32,6 +30,7 @@ import { IntegrationsTab } from "./IntegrationsTab";
 import { UpdatesTab } from "./UpdatesTab";
 import { VerifactuTab } from "./VerifactuTab";
 import { BackupTab } from "./BackupTab";
+import { DisplayTab } from "./DisplayTab";
 import { verifactuAvailable, usesKenyanInvoices, isValidKraPin } from "@/lib/region";
 
 const TABS = [
@@ -50,6 +49,7 @@ const TABS = [
   "Password",
   "Staff",
   "Backup",
+  "Customer display",
   "Updates",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -70,6 +70,7 @@ const TAB_LABELS: Record<Tab, TranslationKey> = {
   Password: "settings.tabs.password",
   Staff: "settings.tabs.staff",
   Backup: "backup.tab",
+  "Customer display": "dspSettings.tab",
   Updates: "settings.tabs.updates",
 };
 
@@ -155,6 +156,7 @@ export default function SettingsPage() {
       {tab === "Password" && <PasswordTab />}
       {tab === "Staff" && <UsersPanel />}
       {tab === "Backup" && <BackupTab />}
+      {tab === "Customer display" && <DisplayTab settings={settings} />}
       {tab === "Updates" && <UpdatesTab />}
     </div>
   );

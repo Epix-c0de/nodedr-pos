@@ -35,6 +35,7 @@ const emailReportRoutes = require('./routes/emailReports');
 const backupRoutes = require('./routes/backup');
 const stockRoutes = require('./routes/stock');
 const expenseRoutes = require('./routes/expenses');
+const bannerRoutes = require('./routes/banners');
 const { startBackups } = require('./lib/backup');
 const { startScheduler } = require('./lib/scheduler');
 const { startSubmitter } = require('./lib/verifactu/service');
@@ -128,6 +129,7 @@ app.use('/api/verifactu', verifactuRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/expenses', expenseRoutes);
+app.use('/api/banners', bannerRoutes);
 
 // MCP over Streamable HTTP — authenticated with an API key (Bearer), tools
 // limited to that key's scopes. Same rate budget as the External API.

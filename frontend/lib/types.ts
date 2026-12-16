@@ -55,6 +55,11 @@ export interface ShopSettings {
   reportFrequency: "off" | "daily" | "weekly";
   syncRole: "none" | "branch" | "hub";
   defaultCreditLimit: number | null;
+  // Customer display branding (Settings → Customer display).
+  brandColor: string | null;
+  logoFile: string | null;
+  displayWhatsapp: string | null;
+  displayReceiptQr: boolean;
 }
 
 export interface Product {

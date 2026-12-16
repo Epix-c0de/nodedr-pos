@@ -26,6 +26,12 @@ model User {
 
 model ShopSettings {
   id             Int      @id @default(autoincrement())
+  // Customer display: brand colour tint (#rrggbb), logo (name in product-images),
+  // a WhatsApp number to print under the receipt QR, and the QR switch itself.
+  brandColor     String?
+  logoFile       String?
+  displayWhatsapp String?
+  displayReceiptQr Boolean @default(true)
   shopName       String
   legalName      String?
   address1       String
@@ -716,4 +722,21 @@ model Expense {
   createdAt DateTime @default(now())
 
   @@index([date])
+}
+
+// A timed message on the customer display ("Happy hour 5-7pm"), optionally with
+// its own look. Active when today's weekday, date and clock time all match.
+// Table created by migration 20261216000000_display_extras.
+model DisplayBanner {
+  id        Int      @id @default(autoincrement())
+  title     String
+  subtitle  String?
+  startTime String   @default("00:00") // HH:MM, shop-local
+  endTime   String   @default("23:59") // HH:MM; earlier than start = runs past midnight
+  days      String   @default("0123456") // weekdays it runs, 0 = Sunday
+  startDate String?  // YYYY-MM-DD, inclusive
+  endDate   String?
+  theme     String?  // a display template id, or null to keep the till's choice
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
 }

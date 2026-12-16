@@ -34,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.0",
     "@tailwindcss/postcss": "^4",
     "@types/jsbarcode": "^3.11.4",
     "@types/node": "^24.13.3",
@@ -43,7 +44,8 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "postcss": ">=8.5.18",
@@ -54,6 +56,8 @@
     }
   },
   "allowScripts": {
-    "unrs-resolver": true
+    "unrs-resolver": true,
+    "workerd@1.20261208.1": true,
+    "esbuild@0.28.2": true
   }
 }

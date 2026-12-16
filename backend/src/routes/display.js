@@ -16,6 +16,7 @@ const prisma = require('../lib/prisma');
 const { readProductImage } = require('../lib/productImages');
 const { effectivePrice } = require('../lib/pricing');
 const { getSettings } = require('../lib/settings');
+const { liveBanner } = require('../lib/banners');
 
 const router = express.Router();
 const KEY_FILE = path.join(__dirname, '..', '..', 'data', 'display-key');
@@ -101,7 +102,14 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
   const items = products.map((p) => ({ name: p.name, image: p.imageFile, price: effectivePrice(p), was: p.sellingPrice }));
   items.sort((a, b) => Number(b.was > b.price) - Number(a.was > a.price)); // offers first
   const shop = await getSettings();
-  res.json({ symbol: shop?.currencySymbol || '', items: items.slice(0, 12) });
+  res.json({
+    symbol: shop?.currencySymbol || '',
+    items: items.slice(0, 12),
+    brand: { color: shop?.brandColor || null, logo: shop?.logoFile || null },
+    whatsapp: shop?.displayWhatsapp || null,
+    receiptQr: shop?.displayReceiptQr !== false,
+    banner: await liveBanner(),
+  });
 });
 
 module.exports = router;

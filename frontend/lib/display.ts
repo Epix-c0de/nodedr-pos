@@ -33,6 +33,18 @@ export interface DisplayState {
 
 export const DISPLAY_CHANNEL = "nodedr-pos-display";
 
+// Look a timed banner can force on the customer screen (backend validates the
+// same ids in routes/banners.js). "classic" is the till's own green screen.
+export const DISPLAY_TEMPLATES = [
+  { id: "classic", labelKey: "dspSettings.tmplClassic" },
+  { id: "glass", labelKey: "dspSettings.tmplGlass" },
+  { id: "glass-sunset", labelKey: "dspSettings.tmplSunset" },
+  { id: "glass-pearl", labelKey: "dspSettings.tmplPearl" },
+  { id: "glass-brand", labelKey: "dspSettings.tmplBrand" },
+  { id: "glass-festive", labelKey: "dspSettings.tmplFestive" },
+  { id: "glass-blackfriday", labelKey: "dspSettings.tmplBf" },
+] as const;
+
 let lastSent = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 
