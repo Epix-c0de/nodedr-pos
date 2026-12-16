@@ -7,6 +7,28 @@ import { useTranslation } from "@/components/I18nProvider";
 
 type ShowcaseItem = { name: string; image: string; price: number; was: number };
 
+// What /api/display/showcase returns: idle-screen products plus the shop's
+// branding and the banner that is live right now (if any).
+type ShowcaseData = {
+  items: ShowcaseItem[];
+  symbol?: string;
+  brand?: { color: string | null; logo: string | null };
+  whatsapp?: string | null;
+  banner?: { id: number; title: string; subtitle: string | null; theme: string | null } | null;
+};
+
+// Background a live banner's `theme` forces on the whole screen. Ids match
+// DISPLAY_TEMPLATES (lib/display.ts) and THEMES (backend routes/banners.js).
+// All stay dark enough for the screen's white text.
+const THEME_BG: Record<string, string> = {
+  classic: "bg-[var(--green-950)]",
+  glass: "bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950",
+  "glass-sunset": "bg-gradient-to-br from-orange-950 via-rose-950 to-purple-950",
+  "glass-pearl": "bg-gradient-to-br from-zinc-600 via-zinc-800 to-zinc-900",
+  "glass-festive": "bg-gradient-to-br from-red-950 via-emerald-950 to-red-950",
+  "glass-blackfriday": "bg-gradient-to-br from-neutral-950 via-black to-neutral-900",
+};
+
 // A product photo, or the item's initial when it has none (or it fails to load).
 function Photo({ src, name, className }: { src: string | null; name: string; className: string }) {
   const [failed, setFailed] = useState(false);
@@ -91,9 +113,14 @@ export default function CustomerDisplay() {
   const qrAmount = upiUri ? Number(new URLSearchParams(upiUri.split("?")[1] ?? "").get("am")) || (s?.total ?? 0) : 0;
 
   // Idle screen: rotate through the shop's own product photos, offers first.
+  // Also where the shop branding and the live banner come from — refetched
+  // every 30s so a banner starting or ending appears without a reload.
   const [showcase, setShowcase] = useState<ShowcaseItem[]>([]);
   const [slide, setSlide] = useState(0);
   const [shopSymbol, setShopSymbol] = useState("");
+  const [brand, setBrand] = useState<{ color: string | null; logo: string | null }>({ color: null, logo: null });
+  const [whatsapp, setWhatsapp] = useState<string | null>(null);
+  const [banner, setBanner] = useState<ShowcaseData["banner"]>(null);
 
   // Read the link key once mounted; "" means the same-browser window.
   const key = useSyncExternalStore(
@@ -128,22 +155,29 @@ export default function CustomerDisplay() {
   }, [s, lastId]);
 
   useEffect(() => {
-    if (key === null || !idle) return;
+    if (key === null) return;
     let cancelled = false;
-    fetch(`/api/display/showcase${keyQuery}`)
-      .then((r) => (r.ok ? r.json() : { items: [] }))
-      .then((d: { items: ShowcaseItem[]; symbol?: string }) => {
-        if (cancelled) return;
-        setShowcase(d.items);
-        setShopSymbol(d.symbol ?? "");
-      })
-      .catch(() => {});
-    const timer = setInterval(() => setSlide((n) => n + 1), 6000);
+    const load = () =>
+      fetch(`/api/display/showcase${keyQuery}`)
+        .then((r) => (r.ok ? r.json() : { items: [] }))
+        .then((d: ShowcaseData) => {
+          if (cancelled) return;
+          setShowcase(d.items ?? []);
+          setShopSymbol(d.symbol ?? "");
+          setBrand(d.brand ?? { color: null, logo: null });
+          setWhatsapp(d.whatsapp ?? null);
+          setBanner(d.banner ?? null);
+        })
+        .catch(() => {});
+    load();
+    const refresh = setInterval(load, 30_000); // a banner flips on/off by the clock
+    const rotate = setInterval(() => setSlide((n) => n + 1), 6000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearInterval(refresh);
+      clearInterval(rotate);
     };
-  }, [key, keyQuery, idle]);
+  }, [key, keyQuery]);
   const promo = showcase.length ? showcase[slide % showcase.length] : null;
 
   const symbol = s?.symbol || shopSymbol;
@@ -151,15 +185,43 @@ export default function CustomerDisplay() {
     `${symbol} ${symbol === "KSh" ? n.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n.toFixed(2)}`;
   const savings = s ? s.discount + s.lines.reduce((sum, l) => sum + Math.max(0, l.was - l.price) * l.qty, 0) : 0;
 
+  // While a banner is live its theme restyles the whole screen; otherwise the
+  // classic green. "glass-brand" tints the glass with the shop's brand colour.
+  const theme = banner?.theme ?? "classic";
+  const bgClass = THEME_BG[theme] ?? THEME_BG.classic;
+  const brandTint =
+    theme === "glass-brand" && brand.color
+      ? { backgroundImage: `linear-gradient(135deg, ${brand.color}26 0%, transparent 55%), linear-gradient(135deg, #02160b 0%, ${brand.color}1f 100%)` }
+      : undefined;
+
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[var(--green-950)] p-4 text-white sm:p-8">
-      <header className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{s?.shopName || t("display.welcome")}</h1>
-        <p className="text-sm text-white/60">
+    <main className={`flex h-dvh flex-col overflow-hidden p-4 text-white sm:p-8 ${bgClass}`} style={brandTint}>
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {brand.logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/display/image/${brand.logo}${keyQuery}`}
+              alt=""
+              className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5"
+              onError={(e) => (e.currentTarget.style.display = "none")}
+            />
+          )}
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{s?.shopName || t("display.welcome")}</h1>
+        </div>
+        <p className="shrink-0 text-sm text-white/60">
           {link === "offline" && <span className="mr-3 text-amber-300">{t("display.reconnecting")}</span>}
           {new Date().toLocaleDateString(s?.vat ? "en-KE" : undefined)}
         </p>
       </header>
+
+      {/* Timed banner ("Happy hour 5-7pm") — only while lib/banners.js says it is live. */}
+      {banner && (
+        <div role="status" className="mt-3 flex flex-col items-center gap-0.5 rounded-2xl bg-white/10 px-4 py-2.5 text-center ring-1 ring-white/20 backdrop-blur-sm">
+          <p className="text-lg font-semibold tracking-tight sm:text-xl">{banner.title}</p>
+          {banner.subtitle && <p className="text-sm text-white/70">{banner.subtitle}</p>}
+        </div>
+      )}
 
       {link === "invalid" && (
         <div role="alert" className="flex flex-1 items-center justify-center text-center">

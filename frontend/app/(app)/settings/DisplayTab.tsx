@@ -140,11 +140,15 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
                   <span className="block font-medium">{b.title}</span>
                   <span className="block text-xs text-foreground-muted">
                     {b.startTime}–{b.endTime} · {[...b.days].map((d) => t(`dspSettings.d${d}` as "dspSettings.d0")).join(" ")}
+                    {b.theme ? ` · ${t(DISPLAY_TEMPLATES.find((x) => x.id === b.theme)?.labelKey ?? "dspSettings.themeKeep")}` : ""}
                     {b.startDate || b.endDate ? ` · ${b.startDate ?? "…"} → ${b.endDate ?? "…"}` : ""}
+                    {!b.active && <span className="ml-1 font-medium text-amber-600">({t("dspSettings.paused")})</span>}
                   </span>
                 </span>
                 <span className="flex items-center gap-2">
-                  <Button type="button" variant="secondary" aria-pressed={b.active} onClick={() => toggle.mutate(b)}>{b.active ? t("dspSettings.live") : t("dspSettings.off")}</Button>
+                  <Button type="button" variant="secondary" aria-pressed={b.active} onClick={() => toggle.mutate(b)}>
+                    {b.active ? t("dspSettings.turnOff") : t("dspSettings.turnOn")}
+                  </Button>
                   <Button type="button" variant="secondary" onClick={() => del.mutate(b.id)}>{t("dspSettings.delete")}</Button>
                 </span>
               </li>
