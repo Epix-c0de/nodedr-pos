@@ -1,6 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
 
 import { useCallback, useState } from "react";
 import { Barcode as BarcodeIcon, FileUp, Globe, ImageIcon, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag, Trash2 } from "lucide-react";

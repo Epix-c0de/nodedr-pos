@@ -1,6 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";

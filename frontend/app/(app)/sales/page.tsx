@@ -1,6 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
 
 import { useMemo, useState } from "react";
 import { Search, Undo2, X } from "lucide-react";

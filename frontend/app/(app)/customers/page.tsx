@@ -1,6 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
 
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";

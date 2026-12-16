@@ -1,6 +1,5 @@
 "use client";
 
-export const runtime = 'edge';
 
 import { AppShell } from "@/components/AppShell";
 
