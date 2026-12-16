@@ -62,6 +62,8 @@ export interface ShopSettings {
   displayReceiptQr: boolean;
   // Standing display template id (null = classic green).
   displayTheme: string | null;
+  // Carousel style for the idle-screen product showcase.
+  displayCarousel: string;
 }
 
 export interface Product {

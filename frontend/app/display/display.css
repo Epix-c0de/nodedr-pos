@@ -1,0 +1,427 @@
+/* Customer-display templates.
+   The page marks up semantic classes (.dsp-*) and each template
+   (data-template on the root) supplies the tokens and a few overrides, so a new
+   look is one more block here, one id in backend/src/lib/displayThemes.js and one
+   entry in lib/display.ts. Every template works with every carousel style. */
+
+.dsp {
+  --dsp-bg-color: var(--green-950, #052e16);
+  --dsp-fg: #fff;
+  --dsp-muted: rgb(255 255 255 / 0.62);
+  --dsp-faint: rgb(255 255 255 / 0.5);
+  --dsp-save: #fcd34d;
+  --dsp-chip-bg: #fcd34d;
+  --dsp-chip-fg: #171717;
+  --dsp-ph-bg: rgb(255 255 255 / 0.1);
+  --dsp-ph-fg: rgb(255 255 255 / 0.4);
+  --dsp-panel-bg: rgb(255 255 255 / 0.05);
+  --dsp-card-bg: rgb(255 255 255 / 0.07);
+  --dsp-footer-bg: rgb(255 255 255 / 0.1);
+  --dsp-active-bg: rgb(255 255 255 / 0.1);
+  --dsp-dot: rgb(255 255 255 / 0.3);
+  --dsp-ok: #16a34a;
+  --dsp-r-panel: 1.5rem;
+  --dsp-r-card: 1.25rem;
+  --dsp-r-row: 0.75rem;
+  --dsp-font: inherit;
+  position: relative;
+  isolation: isolate;
+  color: var(--dsp-fg);
+  background: var(--dsp-bg-color);
+  font-family: var(--dsp-font);
+}
+.dsp-muted { color: var(--dsp-muted); }
+.dsp-faint { color: var(--dsp-faint); }
+.dsp-save { color: var(--dsp-save); }
+.dsp-chip { background: var(--dsp-chip-bg); color: var(--dsp-chip-fg); }
+.dsp-ph { background: var(--dsp-ph-bg); color: var(--dsp-ph-fg); }
+.dsp-img { width: 100%; height: 100%; object-fit: contain; }
+.dsp-panel { background: var(--dsp-panel-bg); border-radius: var(--dsp-r-panel); }
+.dsp-card { background: var(--dsp-card-bg); border-radius: var(--dsp-r-card); }
+.dsp-row { background: var(--dsp-active-bg); border-radius: var(--dsp-r-row); }
+.dsp-footer { background: var(--dsp-footer-bg); border-radius: var(--dsp-r-panel); }
+
+/* ============================================================
+   CLASSIC / MINIMAL — flat colour backgrounds
+   ============================================================ */
+[data-template="classic"]  { --dsp-bg-color: var(--green-950, #052e16); }
+[data-template="minimal"]  { --dsp-bg-color: #111827; --dsp-muted: #9ca3af; --dsp-faint: #6b7280; --dsp-chip-bg: #3b82f6; --dsp-chip-fg: #fff; --dsp-save: #fde047; }
+
+/* ============================================================
+   GLASS family — dark glassmorphism
+   ============================================================ */
+[data-template="glass"] {
+  --dsp-bg-color: #020617;
+  background: radial-gradient(1200px 600px at 50% -10%, #1e3a5f 0%, transparent 50%),
+              radial-gradient(800px 400px at 50% 110%, #0f172a 0%, transparent 40%),
+              #020617;
+}
+[data-template="glass-sunset"] {
+  --dsp-bg-color: #3b0c0c;
+  background: radial-gradient(1000px 500px at 30% 0%, #7f1d1d 0%, transparent 45%),
+              radial-gradient(800px 400px at 70% 0%, #9a3412 0%, transparent 40%),
+              radial-gradient(600px 300px at 50% 100%, #451a03 0%, transparent 50%),
+              #3b0c0c;
+}
+[data-template="glass-pearl"] {
+  --dsp-bg-color: #18181b;
+  background: radial-gradient(1000px 500px at 50% 0%, #3f3f46 0%, transparent 40%),
+              radial-gradient(600px 300px at 50% 100%, #27272a 0%, transparent 50%),
+              #18181b;
+}
+[data-template="glass-festive"] {
+  --dsp-bg-color: #1a0b1a;
+  background: radial-gradient(1000px 500px at 20% 0%, #7f1d1d 0%, transparent 45%),
+              radial-gradient(800px 400px at 80% 0%, #065f46 0%, transparent 40%),
+              radial-gradient(600px 300px at 50% 100%, #451a03 0%, transparent 50%),
+              #1a0b1a;
+}
+[data-template="glass-blackfriday"] {
+  --dsp-bg-color: #030712;
+  background: radial-gradient(1000px 500px at 50% 0%, #111827 0%, transparent 45%),
+              radial-gradient(800px 400px at 50% 100%, #000 0%, transparent 50%),
+              #030712;
+}
+
+/* glass-brand: the standing template's brand colour tints the glass */
+[data-template="glass-brand"] {
+  --dsp-bg-color: #020617;
+  background: radial-gradient(1200px 600px at 50% -10%, var(--dsp-brand, #1e3a5f) 0%, transparent 50%),
+              radial-gradient(800px 400px at 50% 110%, #0f172a 0%, transparent 40%),
+              #020617;
+}
+
+/* ============================================================
+   NEUMORPHISM — soft extruded light
+   ============================================================ */
+[data-template="neumorphism"] {
+  --dsp-bg-color: #e0e5ec;
+  --dsp-fg: #2d3436;
+  --dsp-muted: #636e72;
+  --dsp-faint: #b2bec3;
+  --dsp-chip-bg: #2d3436;
+  --dsp-chip-fg: #e0e5ec;
+  --dsp-save: #e17055;
+  --dsp-ph-bg: #d0d5dd;
+  --dsp-ph-fg: #a0a5aa;
+  --dsp-panel-bg: #e0e5ec;
+  --dsp-card-bg: #e0e5ec;
+  --dsp-footer-bg: #e0e5ec;
+  --dsp-active-bg: #d0d5dd;
+  --dsp-dot: #b2bec3;
+  --dsp-ok: #00b894;
+  box-shadow:
+    inset 20px 20px 60px #bebebe,
+    inset -20px -20px 60px #ffffff;
+  background: #e0e5ec;
+}
+[data-template="neumorphism"] .dsp-panel,
+[data-template="neumorphism"] .dsp-card,
+[data-template="neumorphism"] .dsp-row,
+[data-template="neumorphism"] .dsp-footer,
+[data-template="neumorphism"] .dsp-ph {
+  box-shadow:
+    8px 8px 16px #bebebe,
+    -8px -8px 16px #ffffff;
+  border: none;
+}
+[data-template="neumorphism"] .dsp-img { border-radius: 1rem; }
+
+[data-template="neumorphism-dark"] {
+  --dsp-bg-color: #1e1e2e;
+  --dsp-fg: #cdd6f4;
+  --dsp-muted: #9399b2;
+  --dsp-faint: #6c7086;
+  --dsp-chip-bg: #f9e2af;
+  --dsp-chip-fg: #1e1e2e;
+  --dsp-save: #fab387;
+  --dsp-ph-bg: #313244;
+  --dsp-ph-fg: #6c7086;
+  --dsp-panel-bg: #25253a;
+  --dsp-card-bg: #25253a;
+  --dsp-footer-bg: #313244;
+  --dsp-active-bg: #313244;
+  --dsp-dot: #45475a;
+  --dsp-ok: #a6e3a1;
+  box-shadow:
+    inset 20px 20px 60px #141421,
+    inset -20px -20px 60px #282845;
+  background: #1e1e2e;
+}
+[data-template="neumorphism-dark"] .dsp-panel,
+[data-template="neumorphism-dark"] .dsp-card,
+[data-template="neumorphism-dark"] .dsp-row,
+[data-template="neumorphism-dark"] .dsp-footer,
+[data-template="neumorphism-dark"] .dsp-ph {
+  box-shadow:
+    8px 8px 16px #141421,
+    -8px -8px 16px #282845;
+  border: none;
+}
+
+/* ============================================================
+   NEUBRUTALISM — bold, raw, high contrast
+   ============================================================ */
+[data-template="neubrutalism"] {
+  --dsp-bg-color: #fff;
+  --dsp-fg: #000;
+  --dsp-muted: #525252;
+  --dsp-faint: #a3a3a3;
+  --dsp-chip-bg: #000;
+  --dsp-chip-fg: #fff;
+  --dsp-save: #eab308;
+  --dsp-ph-bg: #e4e4e7;
+  --dsp-ph-fg: #a3a3a3;
+  --dsp-panel-bg: #f4f4f5;
+  --dsp-card-bg: #fff;
+  --dsp-footer-bg: #f4f4f5;
+  --dsp-active-bg: #e4e4e7;
+  --dsp-dot: #d4d4d8;
+  --dsp-ok: #16a34a;
+  --dsp-r-panel: 0;
+  --dsp-r-card: 0;
+  --dsp-r-row: 0;
+  background: #fff;
+}
+[data-template="neubrutalism"] .dsp-panel,
+[data-template="neubrutalism"] .dsp-card,
+[data-template="neubrutalism"] .dsp-row,
+[data-template="neubrutalism"] .dsp-footer {
+  border: 3px solid #000;
+  box-shadow: 6px 6px 0 #000;
+  border-radius: 0;
+}
+[data-template="neubrutalism"] .dsp-ph {
+  border: 2px solid #000;
+  box-shadow: 4px 4px 0 #000;
+}
+[data-template="neubrutalism"] .dsp-img { border-radius: 0; }
+[data-template="neubrutalism"] .dsp-chip { border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
+[data-template="neubrutalism"] button { border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
+
+/* ============================================================
+   FLUENT — Microsoft Fluent 2 / WinUI 3 style (mica/acrylic)
+   ============================================================ */
+[data-template="fluent"] {
+  --dsp-bg-color: #1b1b1b;
+  --dsp-fg: #fff;
+  --dsp-muted: #a1a1a1;
+  --dsp-faint: #737373;
+  --dsp-chip-bg: #0078d4;
+  --dsp-chip-fg: #fff;
+  --dsp-save: #ffb900;
+  --dsp-ph-bg: #2d2d2d;
+  --dsp-ph-fg: #8a8a8a;
+  --dsp-panel-bg: rgba(30, 30, 30, 0.8);
+  --dsp-card-bg: rgba(30, 30, 30, 0.9);
+  --dsp-footer-bg: rgba(30, 30, 30, 0.9);
+  --dsp-active-bg: rgba(60, 60, 60, 0.5);
+  --dsp-dot: #484848;
+  --dsp-ok: #107c10;
+  --dsp-r-panel: 1rem;
+  --dsp-r-card: 0.75rem;
+  --dsp-r-row: 0.5rem;
+  backdrop-filter: blur(40px);
+  background:
+    radial-gradient(1200px 600px at 50% 0%, #2d2d2d 0%, transparent 50%),
+    radial-gradient(800px 400px at 50% 100%, #141414 0%, transparent 40%),
+    #1b1b1b;
+}
+[data-template="fluent"] .dsp-panel,
+[data-template="fluent"] .dsp-card,
+[data-template="fluent"] .dsp-row,
+[data-template="fluent"] .dsp-footer {
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+}
+
+[data-template="fluent-light"] {
+  --dsp-bg-color: #f3f3f3;
+  --dsp-fg: #1b1b1b;
+  --dsp-muted: #595959;
+  --dsp-faint: #8c8c8c;
+  --dsp-chip-bg: #0078d4;
+  --dsp-chip-fg: #fff;
+  --dsp-save: #b46a00;
+  --dsp-ph-bg: #e1e1e1;
+  --dsp-ph-fg: #8c8c8c;
+  --dsp-panel-bg: rgba(255,255,255,0.8);
+  --dsp-card-bg: rgba(255,255,255,0.9);
+  --dsp-footer-bg: rgba(255,255,255,0.9);
+  --dsp-active-bg: rgba(200,200,200,0.5);
+  --dsp-dot: #c8c8c8;
+  --dsp-ok: #107c10;
+  --dsp-r-panel: 1rem;
+  --dsp-r-card: 0.75rem;
+  --dsp-r-row: 0.5rem;
+  backdrop-filter: blur(40px);
+  background:
+    radial-gradient(1200px 600px at 50% 0%, #fff 0%, transparent 50%),
+    radial-gradient(800px 400px at 50% 100%, #eaeaea 0%, transparent 40%),
+    #f3f3f3;
+}
+[data-template="fluent-light"] .dsp-panel,
+[data-template="fluent-light"] .dsp-card,
+[data-template="fluent-light"] .dsp-row,
+[data-template="fluent-light"] .dsp-footer {
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(0,0,0,0.06);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.1);
+}
+
+/* ============================================================
+   CHRISTMAS LIQUID GLASS — special animated theme
+   ============================================================ */
+[data-template="glass-christmas"] {
+  --dsp-bg-color: #064e3b;
+  --dsp-fg: #fff;
+  --dsp-muted: #a7f3d0;
+  --dsp-faint: #6ee7b7;
+  --dsp-chip-bg: #fcd34d;
+  --dsp-chip-fg: #171717;
+  --dsp-save: #fcd34d;
+  --dsp-ph-bg: rgba(255,255,255,0.1);
+  --dsp-ph-fg: rgba(255,255,255,0.4);
+  --dsp-panel-bg: rgba(255,255,255,0.05);
+  --dsp-card-bg: rgba(255,255,255,0.07);
+  --dsp-footer-bg: rgba(255,255,255,0.1);
+  --dsp-active-bg: rgba(255,255,255,0.1);
+  --dsp-dot: rgba(255,255,255,0.3);
+  --dsp-ok: #16a34a;
+  --dsp-r-panel: 1.5rem;
+  --dsp-r-card: 1.25rem;
+  --dsp-r-row: 0.75rem;
+  background:
+    linear-gradient(135deg, #064e3b 0%, #7f1d1d 50%, #92400e 100%),
+    radial-gradient(800px 400px at 20% 20%, #dc2626 0%, transparent 40%),
+    radial-gradient(600px 300px at 80% 80%, #f59e0b 0%, transparent 35%),
+    radial-gradient(500px 250px at 50% 50%, #ffffff10 0%, transparent 60%);
+  backdrop-filter: blur(24px);
+}
+[data-template="glass-christmas"] .dsp-panel,
+[data-template="glass-christmas"] .dsp-card,
+[data-template="glass-christmas"] .dsp-row,
+[data-template="glass-christmas"] .dsp-footer {
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.1);
+  box-shadow:
+    0 8px 32px rgba(0,0,0,0.3),
+    inset 0 1px 0 rgba(255,255,255,0.1);
+}
+
+/* Christmas snow particles (CSS-only, respects prefers-reduced-motion) */
+@keyframes snow-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.6; }
+  90% { opacity: 0.6; }
+  100% { transform: translateY(110vh) rotate(360deg); opacity: 0; }
+}
+@keyframes aurora-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-template="glass-christmas"]::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      radial-gradient(2px 2px at 10% 10%, #fff 50%, transparent 50%),
+      radial-gradient(1.5px 1.5px at 25% 20%, #fff 50%, transparent 50%),
+      radial-gradient(2px 2px at 40% 5%, #fff 50%, transparent 50%),
+      radial-gradient(1px 1px at 60% 15%, #fff 50%, transparent 50%),
+      radial-gradient(2.5px 2.5px at 75% 30%, #fff 50%, transparent 50%),
+      radial-gradient(1.5px 1.5px at 90% 10%, #fff 50%, transparent 50%),
+      radial-gradient(2px 2px at 15% 40%, #fff 50%, transparent 50%),
+      radial-gradient(1px 1px at 35% 50%, #fff 50%, transparent 50%),
+      radial-gradient(2px 2px at 55% 35%, #fff 50%, transparent 50%),
+      radial-gradient(1.5px 1.5px at 80% 60%, #fff 50%, transparent 50%),
+      radial-gradient(2px 2px at 5% 70%, #fff 50%, transparent 50%),
+      radial-gradient(1px 1px at 30% 80%, #fff 50%, transparent 50%),
+      radial-gradient(2.5px 2.5px at 65% 75%, #fff 50%, transparent 50%),
+      radial-gradient(1.5px 1.5px at 85% 85%, #fff 50%, transparent 50%),
+      radial-gradient(2px 2px at 12% 90%, #fff 50%, transparent 50%);
+    background-size: 200% 200%;
+    animation: snow-fall 15s linear infinite, aurora-shift 20s ease-in-out infinite;
+    opacity: 0.4;
+  }
+  [data-template="glass-christmas"] .dsp-panel,
+  [data-template="glass-christmas"] .dsp-card,
+  [data-template="glass-christmas"] .dsp-row,
+  [data-template="glass-christmas"] .dsp-footer {
+    background-image:
+      linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(255,255,255,0.08) 100%);
+    background-size: 200% 200%;
+    animation: aurora-shift 15s ease-in-out infinite;
+  }
+}
+
+/* ============================================================
+   CAROUSEL STYLES
+   ============================================================ */
+
+/* Slide — horizontal sliding */
+.dsp-carousel.slide { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; }
+.dsp-carousel.slide > * { flex: 0 0 100%; scroll-snap-align: start; min-width: 0; }
+
+/* Fade — cross-fade (position absolute stack) */
+.dsp-carousel.fade { position: relative; overflow: hidden; }
+.dsp-carousel.fade > * {
+  position: absolute; inset: 0;
+  opacity: 0; transition: opacity 600ms ease;
+  display: flex; align-items: center; justify-content: center;
+}
+.dsp-carousel.fade > *[data-active] { opacity: 1; z-index: 1; }
+
+/* Cover flow — 3D perspective */
+.dsp-carousel.coverflow { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; perspective: 1000px; padding: 1rem 2rem; }
+.dsp-carousel.coverflow > * {
+  flex: 0 0 60%; scroll-snap-align: center; min-width: 0;
+  transform: rotateY(45deg) scale(0.8); opacity: 0.5;
+  transition: transform 400ms ease, opacity 400ms ease, filter 400ms ease;
+  filter: blur(2px);
+}
+.dsp-carousel.coverflow > *[data-active] {
+  transform: rotateY(0deg) scale(1); opacity: 1; filter: none; z-index: 10;
+}
+
+/* Wall — grid of products */
+.dsp-carousel.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; overflow-y: auto; }
+.dsp-carousel.wall > * { display: flex; flex-direction: column; }
+
+/* Carousel dots indicator */
+.dsp-dots { display: flex; gap: 0.5rem; justify-content: center; margin-top: 1rem; }
+.dsp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsp-dot); transition: background 200ms, transform 200ms; }
+.dsp-dot.active { background: var(--dsp-fg); transform: scale(1.25); }
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+.dsp-flex { display: flex; }
+.dsp-flex-col { flex-direction: column; }
+.dsp-items-center { align-items: center; }
+.dsp-justify-between { justify-content: space-between; }
+.dsp-gap-2 { gap: 0.5rem; }
+.dsp-gap-3 { gap: 0.75rem; }
+.dsp-gap-4 { gap: 1rem; }
+.dsp-p-4 { padding: 1rem; }
+.dsp-p-6 { padding: 1.5rem; }
+.dsp-rounded-xl { border-radius: 1rem; }
+.dsp-rounded-2xl { border-radius: 1.5rem; }
+.dsp-text-center { text-align: center; }
+.dsp-font-bold { font-weight: 700; }
+.dsp-text-xl { font-size: 1.25rem; }
+.dsp-text-2xl { font-size: 1.5rem; }
+.dsp-text-3xl { font-size: 1.875rem; }
+.dsp-text-4xl { font-size: 2.25rem; }
+.dsp-w-full { width: 100%; }
+.dsp-h-full { height: 100%; }
+.dsp-min-h-screen { min-height: 100vh; }
+.dsp-min-h-dvh { min-height: 100dvh; }
+.dsp-relative { position: relative; }
+.dsp-absolute { position: absolute; }
+.dsp-inset-0 { inset: 0; }
+.dsp-z-10 { z-index: 10; }
+.dsp-overflow-hidden { overflow: hidden; }
+.dsp-backdrop-blur { backdrop-filter: blur(16px); }
+.dsp-backdrop-blur-xl { backdrop-filter: blur(24px); }

@@ -33,17 +33,36 @@ export interface DisplayState {
 
 export const DISPLAY_CHANNEL = "nodedr-pos-display";
 
-// Look a timed banner can force on the customer screen (backend validates the
-// same ids in routes/banners.js). "classic" is the till's own green screen.
+// The looks the customer screen can wear (and a timed banner can force). The
+// ids are validated by the backend (lib/displayLooks.js) and styled in
+// app/display/display.css. `group` only organises the picker in Settings.
 export const DISPLAY_TEMPLATES = [
-  { id: "classic", labelKey: "dspSettings.tmplClassic" },
-  { id: "glass", labelKey: "dspSettings.tmplGlass" },
-  { id: "glass-sunset", labelKey: "dspSettings.tmplSunset" },
-  { id: "glass-pearl", labelKey: "dspSettings.tmplPearl" },
-  { id: "glass-brand", labelKey: "dspSettings.tmplBrand" },
-  { id: "glass-festive", labelKey: "dspSettings.tmplFestive" },
-  { id: "glass-blackfriday", labelKey: "dspSettings.tmplBf" },
+  { id: "classic", group: "flat", labelKey: "dspSettings.tmplClassic" },
+  { id: "minimal", group: "flat", labelKey: "dspSettings.tmplMinimal" },
+  { id: "glass", group: "glass", labelKey: "dspSettings.tmplGlass" },
+  { id: "glass-sunset", group: "glass", labelKey: "dspSettings.tmplSunset" },
+  { id: "glass-pearl", group: "glass", labelKey: "dspSettings.tmplPearl" },
+  { id: "glass-brand", group: "glass", labelKey: "dspSettings.tmplBrand" },
+  { id: "glass-festive", group: "glass", labelKey: "dspSettings.tmplFestive" },
+  { id: "glass-blackfriday", group: "glass", labelKey: "dspSettings.tmplBf" },
+  { id: "neumorphism", group: "soft", labelKey: "dspSettings.tmplNeu" },
+  { id: "neumorphism-dark", group: "soft", labelKey: "dspSettings.tmplNeuDark" },
+  { id: "neubrutalism", group: "bold", labelKey: "dspSettings.tmplBrutal" },
+  { id: "fluent", group: "fluent", labelKey: "dspSettings.tmplFluent" },
+  { id: "fluent-light", group: "fluent", labelKey: "dspSettings.tmplFluentLight" },
 ] as const;
+export type DisplayTemplate = (typeof DISPLAY_TEMPLATES)[number]["id"];
+export const isDisplayTemplate = (v: unknown): v is DisplayTemplate => DISPLAY_TEMPLATES.some((t) => t.id === v);
+
+// How the product carousel on the idle and M-Pesa-waiting screens moves.
+export const DISPLAY_CAROUSELS = [
+  { id: "slide", labelKey: "dspSettings.carSlide", hintKey: "dspSettings.carSlideHint" },
+  { id: "fade", labelKey: "dspSettings.carFade", hintKey: "dspSettings.carFadeHint" },
+  { id: "coverflow", labelKey: "dspSettings.carCover", hintKey: "dspSettings.carCoverHint" },
+  { id: "wall", labelKey: "dspSettings.carWall", hintKey: "dspSettings.carWallHint" },
+] as const;
+export type DisplayCarousel = (typeof DISPLAY_CAROUSELS)[number]["id"];
+export const isDisplayCarousel = (v: unknown): v is DisplayCarousel => DISPLAY_CAROUSELS.some((c) => c.id === v);
 
 let lastSent = "";
 let timer: ReturnType<typeof setTimeout> | undefined;

@@ -8,7 +8,7 @@ const { saveProductImage } = require('../lib/productImages');
 
 const { getSettings } = require('../lib/settings');
 const { KENYA_CURRENCY, isValidKraPin } = require('../lib/region');
-const { DISPLAY_THEMES } = require('../lib/displayThemes');
+const { DISPLAY_THEMES, DISPLAY_CAROUSELS } = require('../lib/displayThemes');
 const router = express.Router();
 
 // Field validators with NO `.default()` — shared by both schemas below.
@@ -62,6 +62,8 @@ const fields = {
   // Standing display template (null = classic green). A live banner's theme
   // overrides it while it runs — see lib/displayThemes.js.
   displayTheme: z.enum(DISPLAY_THEMES).nullable(),
+  // Carousel style for the idle-screen product showcase.
+  displayCarousel: z.enum(DISPLAY_CAROUSELS).nullable(),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -87,6 +89,7 @@ const createSchema = z.object({
   displayReceiptQr: fields.displayReceiptQr.default(true),
   brandColor: fields.brandColor.default(null),
   displayTheme: fields.displayTheme.default(null),
+  displayCarousel: fields.displayCarousel.default('slide'),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

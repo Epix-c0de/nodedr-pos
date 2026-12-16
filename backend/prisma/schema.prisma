@@ -35,6 +35,8 @@ model ShopSettings {
   // Standing display template id (see DISPLAY_TEMPLATES / lib/displayThemes.js);
   // null = the classic green. A live banner's theme overrides it.
   displayTheme   String?
+  // Carousel style for the idle-screen product showcase (slide, fade, coverflow, wall).
+  displayCarousel String? @default("slide")
   shopName       String
   legalName      String?
   address1       String

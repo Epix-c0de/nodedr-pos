@@ -12,7 +12,7 @@ import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { useTranslation } from "@/components/I18nProvider";
 import { api, describeApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
-import { DISPLAY_TEMPLATES } from "@/lib/display";
+import { DISPLAY_TEMPLATES, DISPLAY_CAROUSELS } from "@/lib/display";
 import type { ShopSettings } from "@/lib/types";
 
 interface Banner {
@@ -42,6 +42,7 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
   const [whatsapp, setWhatsapp] = useState(settings.displayWhatsapp ?? "");
   const [receiptQr, setReceiptQr] = useState(settings.displayReceiptQr);
   const [standingTheme, setStandingTheme] = useState(settings.displayTheme ?? "classic");
+  const [carousel, setCarousel] = useState(settings.displayCarousel ?? "slide");
 
   const save = useMutation({
     mutationFn: () =>
@@ -51,6 +52,7 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
           displayWhatsapp: whatsapp.trim() || null,
           displayReceiptQr: receiptQr,
           displayTheme: standingTheme === "classic" ? null : standingTheme,
+          displayCarousel: carousel === "slide" ? null : carousel,
           confirmPassword,
         }),
       ),
@@ -119,6 +121,16 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
             options={DISPLAY_TEMPLATES.map((d) => ({ value: d.id, label: t(d.labelKey) }))}
           />
           <p className="text-xs text-foreground-muted">{t("dspSettings.standingThemeHint")}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Select
+            id="display-carousel"
+            label={t("dspSettings.carousel")}
+            value={carousel}
+            onChange={(e) => setCarousel(e.target.value)}
+            options={DISPLAY_CAROUSELS.map((c) => ({ value: c.id, label: t(c.labelKey) }))}
+          />
+          <p className="text-xs text-foreground-muted">{t("dspSettings.carouselHint")}</p>
         </div>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">{t("dspSettings.logo")}</p>

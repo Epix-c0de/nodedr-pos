@@ -109,6 +109,7 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
     whatsapp: shop?.displayWhatsapp || null,
     receiptQr: shop?.displayReceiptQr !== false,
     defaultTheme: shop?.displayTheme || null,
+    defaultCarousel: shop?.displayCarousel || 'slide',
     banner: await liveBanner(),
   });
 });
