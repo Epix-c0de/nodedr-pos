@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = 'edge';
+
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, ClipboardList, QrCode, Store, Truck, XCircle } from "lucide-react";

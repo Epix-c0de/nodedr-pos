@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = 'edge';
+
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { BadgeCheck, ScanBarcode, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";

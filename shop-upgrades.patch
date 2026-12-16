@@ -1,0 +1,1019 @@
+diff --git a/.gitignore b/.gitignore
+index eb9390b..db7c746 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -5,3 +5,4 @@
+ # (an 80MB+ binary in git history bloats every future clone forever).
+ /dist/
+ /packaging/dist/
++/backups/
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index de8f06e..577860e 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -52,6 +52,7 @@ COPY --from=builder /app/node_modules ./node_modules
+ COPY --from=builder /app/package.json /app/prisma.config.js ./
+ COPY --from=builder /app/prisma ./prisma
+ COPY --from=builder /app/src ./src
++COPY scripts ./scripts
+ 
+ EXPOSE 4000
+ 
+diff --git a/backend/prisma/migrations/20261215000000_shop_upgrades/migration.sql b/backend/prisma/migrations/20261215000000_shop_upgrades/migration.sql
+new file mode 100644
+index 0000000..6f84490
+--- /dev/null
++++ b/backend/prisma/migrations/20261215000000_shop_upgrades/migration.sql
+@@ -0,0 +1,47 @@
++-- Backups, credit limits, wholesale prices, break bulk, expiry batches, expenses. Additive only.
++ALTER TABLE "ShopSettings" ADD COLUMN "defaultCreditLimit" REAL;
++ALTER TABLE "ShopSettings" ADD COLUMN "backupEnabled" BOOLEAN NOT NULL DEFAULT true;
++ALTER TABLE "ShopSettings" ADD COLUMN "backupKeep" INTEGER NOT NULL DEFAULT 14;
++ALTER TABLE "ShopSettings" ADD COLUMN "backupLastAt" DATETIME;
++
++ALTER TABLE "Product" ADD COLUMN "wholesalePrice" REAL;
++ALTER TABLE "Product" ADD COLUMN "wholesaleMinQty" REAL;
++ALTER TABLE "Product" ADD COLUMN "bulkParentId" INTEGER REFERENCES "Product" ("id") ON DELETE SET NULL ON UPDATE CASCADE;
++ALTER TABLE "Product" ADD COLUMN "unitsPerParent" REAL;
++
++ALTER TABLE "Customer" ADD COLUMN "creditLimit" REAL;
++ALTER TABLE "Customer" ADD COLUMN "priceLevel" TEXT NOT NULL DEFAULT 'RETAIL';
++ALTER TABLE "Customer" ADD COLUMN "lastRemindedAt" DATETIME;
++
++CREATE TABLE "Batch" (
++    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
++    "productId" INTEGER NOT NULL,
++    "code" TEXT,
++    "expiryDate" TEXT NOT NULL,
++    "quantity" REAL NOT NULL,
++    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
++    CONSTRAINT "Batch_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product" ("id") ON DELETE CASCADE ON UPDATE CASCADE
++);
++CREATE INDEX "Batch_productId_idx" ON "Batch"("productId");
++
++CREATE TABLE "StockConversion" (
++    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
++    "parentId" INTEGER NOT NULL,
++    "childId" INTEGER NOT NULL,
++    "parentQuantity" REAL NOT NULL,
++    "childQuantity" REAL NOT NULL,
++    "userName" TEXT,
++    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
++);
++
++CREATE TABLE "Expense" (
++    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
++    "date" TEXT NOT NULL,
++    "category" TEXT NOT NULL,
++    "amount" REAL NOT NULL,
++    "note" TEXT,
++    "paidBy" TEXT NOT NULL DEFAULT 'CASH',
++    "userName" TEXT,
++    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
++);
++CREATE INDEX "Expense_date_idx" ON "Expense"("date");
+diff --git a/backend/prisma/migrations/20261216000000_display_extras/migration.sql b/backend/prisma/migrations/20261216000000_display_extras/migration.sql
+new file mode 100644
+index 0000000..9596a2f
+--- /dev/null
++++ b/backend/prisma/migrations/20261216000000_display_extras/migration.sql
+@@ -0,0 +1,19 @@
++-- Customer display: brand colour/logo, receipt QR, timed banners. Additive only.
++ALTER TABLE "ShopSettings" ADD COLUMN "brandColor" TEXT;
++ALTER TABLE "ShopSettings" ADD COLUMN "logoFile" TEXT;
++ALTER TABLE "ShopSettings" ADD COLUMN "displayWhatsapp" TEXT;
++ALTER TABLE "ShopSettings" ADD COLUMN "displayReceiptQr" BOOLEAN NOT NULL DEFAULT true;
++
++CREATE TABLE "DisplayBanner" (
++    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
++    "title" TEXT NOT NULL,
++    "subtitle" TEXT,
++    "startTime" TEXT NOT NULL DEFAULT '00:00',
++    "endTime" TEXT NOT NULL DEFAULT '23:59',
++    "days" TEXT NOT NULL DEFAULT '0123456',
++    "startDate" TEXT,
++    "endDate" TEXT,
++    "theme" TEXT,
++    "active" BOOLEAN NOT NULL DEFAULT true,
++    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
++);
+diff --git a/backend/prisma/schema.prisma b/backend/prisma/schema.prisma
+index fca17f3..008780e 100644
+--- a/backend/prisma/schema.prisma
++++ b/backend/prisma/schema.prisma
+@@ -26,6 +26,12 @@ model User {
+ 
+ model ShopSettings {
+   id             Int      @id @default(autoincrement())
++  // Customer display: brand colour tint (#rrggbb), logo (name in product-images),
++  // a WhatsApp number to print under the receipt QR, and the QR switch itself.
++  brandColor     String?
++  logoFile       String?
++  displayWhatsapp String?
++  displayReceiptQr Boolean @default(true)
+   shopName       String
+   legalName      String?
+   address1       String
+@@ -116,6 +122,12 @@ model ShopSettings {
+   vfCertPassEnc   String?
+   vfCertSubject   String?
+   vfCertExpires   DateTime?
++  // Most a customer may owe unless they have their own limit. Null = no limit.
++  defaultCreditLimit Float?
++  // Daily backup (see lib/backup.js).
++  backupEnabled  Boolean   @default(true)
++  backupKeep     Int       @default(14)
++  backupLastAt   DateTime?
+ }
+ 
+ model Product {
+@@ -147,6 +159,15 @@ model Product {
+   supplierId    Int?
+   createdAt     DateTime      @default(now())
+   updatedAt     DateTime      @updatedAt
++  // Second price, used for wholesale customers, or for anyone buying at least wholesaleMinQty.
++  wholesalePrice  Float?
++  wholesaleMinQty Float?
++  // Break bulk: one unit of bulkParent opens into unitsPerParent of this product.
++  bulkParentId    Int?
++  unitsPerParent  Float?
++  bulkParent      Product?     @relation("BulkPack", fields: [bulkParentId], references: [id], onDelete: SetNull)
++  bulkChildren    Product[]    @relation("BulkPack")
++  batches         Batch[]
+   invoiceItems  InvoiceItem[]
+   returnItems   ReturnItem[]
+   serials       SerialUnit[]
+@@ -206,6 +227,9 @@ model Customer {
+   // identifies the customer at checkout.
+   cardUid       String?   @unique
+   createdAt     DateTime  @default(now())
++  creditLimit    Float? // overrides ShopSettings.defaultCreditLimit
++  priceLevel     String    @default("RETAIL") // RETAIL | WHOLESALE
++  lastRemindedAt DateTime?
+   invoices      Invoice[]
+   duePayments   CustomerDuePayment[]
+   returns       Return[]
+@@ -621,3 +645,57 @@ model VerifactuRecord {
+   @@index([status, nextAttemptAt])
+   @@map("verifactu_records")
+ }
++
++// A delivery with an expiry date. What is left of it is worked out from the
++// product's stock (earliest expiry sells first) — see lib/batches.js.
++model Batch {
++  id         Int      @id @default(autoincrement())
++  productId  Int
++  code       String?
++  expiryDate String // YYYY-MM-DD
++  quantity   Float
++  createdAt  DateTime @default(now())
++  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
++
++  @@index([productId])
++}
++
++// Audit trail of bulk packs opened into smaller units.
++model StockConversion {
++  id             Int      @id @default(autoincrement())
++  parentId       Int
++  childId        Int
++  parentQuantity Float
++  childQuantity  Float
++  userName       String?
++  createdAt      DateTime @default(now())
++}
++
++model Expense {
++  id        Int      @id @default(autoincrement())
++  date      String // YYYY-MM-DD, shop local
++  category  String
++  amount    Float
++  note      String?
++  paidBy    String   @default("CASH") // CASH | MPESA | BANK | STOCK (non-cash write-off)
++  userName  String?
++  createdAt DateTime @default(now())
++
++  @@index([date])
++}
++
++// A timed message on the customer display ("Happy hour 5-7pm"), optionally with
++// its own look. Active when today's weekday, date and clock time all match.
++model DisplayBanner {
++  id        Int      @id @default(autoincrement())
++  title     String
++  subtitle  String?
++  startTime String   @default("00:00") // HH:MM, shop-local
++  endTime   String   @default("23:59") // HH:MM; earlier than start = runs past midnight
++  days      String   @default("0123456") // weekdays it runs, 0 = Sunday
++  startDate String?  // YYYY-MM-DD, inclusive
++  endDate   String?
++  theme     String?  // a display template id, or null to keep the till's choice
++  active    Boolean  @default(true)
++  createdAt DateTime @default(now())
++}
+diff --git a/backend/scripts/restore.js b/backend/scripts/restore.js
+new file mode 100644
+index 0000000..b171957
+--- /dev/null
++++ b/backend/scripts/restore.js
+@@ -0,0 +1,43 @@
++// Restores a backup made by the POS. STOP the backend first.
++//   node scripts/restore.js <nodedr-backup-....tar.gz>
++const fs = require('fs');
++const os = require('os');
++const path = require('path');
++const { execFileSync } = require('child_process');
++const Database = require('better-sqlite3');
++const { dbPath, DATA_DIR } = require('../src/lib/backup');
++
++const file = process.argv[2];
++if (!file || !fs.existsSync(file)) {
++  console.error('Usage: node scripts/restore.js <backup.tar.gz>');
++  process.exit(1);
++}
++const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nodedr-restore-'));
++try {
++  fs.copyFileSync(file, path.join(tmp, 'backup.tar.gz'));
++  fs.mkdirSync(path.join(tmp, 'out'));
++  execFileSync('tar', ['-xzf', '../backup.tar.gz'], { cwd: path.join(tmp, 'out') });
++  const source = path.join(tmp, 'out', 'pos.db');
++  const check = new Database(source, { readonly: true });
++  const result = check.pragma('integrity_check', { simple: true });
++  check.close();
++  if (result !== 'ok') throw new Error(`The database in this backup is damaged: ${result}`);
++
++  const target = dbPath();
++  fs.mkdirSync(path.dirname(target), { recursive: true });
++  if (fs.existsSync(target)) {
++    const kept = `${target}.before-restore-${Date.now()}`;
++    const current = new Database(target);
++    current.pragma('wal_checkpoint(TRUNCATE)'); // fold recent sales into the file we keep
++    current.close();
++    fs.copyFileSync(target, kept);
++    console.log(`Current database kept as ${kept}`);
++  }
++  for (const suffix of ['-wal', '-shm']) fs.rmSync(target + suffix, { force: true });
++  fs.copyFileSync(source, target);
++  const files = path.join(tmp, 'out', 'files');
++  if (fs.existsSync(files)) fs.cpSync(files, DATA_DIR, { recursive: true, force: true });
++  console.log('Restore complete. Start the POS again.');
++} finally {
++  fs.rmSync(tmp, { recursive: true, force: true });
++}
+diff --git a/backend/src/lib/backup.js b/backend/src/lib/backup.js
+new file mode 100644
+index 0000000..9c37979
+--- /dev/null
++++ b/backend/src/lib/backup.js
+@@ -0,0 +1,104 @@
++// Daily backup: a consistent copy of the SQLite database (taken online, so the
++// till keeps selling) plus the other files in data/ (photos, signatures and the
++// secret keys a restore needs), packed into one .tar.gz.
++const fs = require('fs');
++const path = require('path');
++const { execFile } = require('child_process');
++const { promisify } = require('util');
++const Database = require('better-sqlite3');
++const prisma = require('./prisma');
++const { getSettings } = require('./settings');
++
++const run = promisify(execFile);
++const DATA_DIR = path.join(__dirname, '..', '..', 'data');
++const NAME_RE = /^nodedr-backup-\d{8}-\d{9}\.tar\.gz$/;
++
++const backupDir = () => path.resolve(process.env.BACKUP_DIR || path.join(DATA_DIR, 'backups'));
++const dbPath = () => path.resolve((process.env.DATABASE_URL || 'file:./data/pos.db').replace(/^file:/, ''));
++
++let lastError = null;
++let running = null;
++
++function listBackups() {
++  let names = [];
++  try {
++    names = fs.readdirSync(backupDir()).filter((n) => NAME_RE.test(n));
++  } catch {
++    return [];
++  }
++  return names.sort().reverse().map((name) => ({ name, size: fs.statSync(path.join(backupDir(), name)).size }));
++}
++
++function stamp(d = new Date()) {
++  const p = (n, w = 2) => String(n).padStart(w, '0');
++  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${p(d.getMilliseconds(), 3)}`;
++}
++
++async function build(keep) {
++  const dir = backupDir();
++  fs.mkdirSync(dir, { recursive: true });
++  const staging = fs.mkdtempSync(path.join(dir, '.staging-'));
++  const name = `nodedr-backup-${stamp()}.tar.gz`;
++  try {
++    const db = new Database(dbPath(), { readonly: true });
++    try {
++      await db.backup(path.join(staging, 'pos.db'));
++    } finally {
++      db.close();
++    }
++    const skip = (file) => file === dir || file === dbPath() || /\.db(-wal|-shm|-journal)?($|\.)/.test(path.basename(file));
++    if (fs.existsSync(DATA_DIR)) {
++      for (const entry of fs.readdirSync(DATA_DIR)) {
++        const from = path.join(DATA_DIR, entry);
++        if (!skip(from)) fs.cpSync(from, path.join(staging, 'files', entry), { recursive: true, filter: (f) => !skip(f) });
++      }
++    }
++    const tmp = path.join(dir, `.${name}.part`);
++    // Relative names: GNU tar reads "C:\..." on Windows as a remote host.
++    await run('tar', ['-czf', path.relative(staging, tmp), '.'], { cwd: staging });
++    fs.chmodSync(tmp, 0o600);
++    fs.renameSync(tmp, path.join(dir, name));
++  } finally {
++    fs.rmSync(staging, { recursive: true, force: true });
++  }
++  for (const old of listBackups().slice(Math.max(1, keep))) fs.rmSync(path.join(dir, old.name), { force: true });
++  return name;
++}
++
++// One backup at a time; a second request joins the one in progress.
++function createBackup() {
++  running ??= (async () => {
++    try {
++      const shop = await getSettings();
++      const name = await build(shop?.backupKeep ?? 14);
++      if (shop) await prisma.shopSettings.update({ where: { id: shop.id }, data: { backupLastAt: new Date() } });
++      lastError = null;
++      return name;
++    } catch (err) {
++      lastError = err.message;
++      throw err;
++    } finally {
++      running = null;
++    }
++  })();
++  return running;
++}
++
++async function backupIfDue() {
++  try {
++    const shop = await getSettings();
++    if (!shop?.backupEnabled) return;
++    // Under 24 h so a shop that opens at the same time each day still gets one.
++    if (shop.backupLastAt && Date.now() - shop.backupLastAt.getTime() < 20 * 3600 * 1000) return;
++    await createBackup();
++  } catch (err) {
++    console.error('backup failed:', err.message);
++  }
++}
++
++function startBackups() {
++  setTimeout(backupIfDue, 60 * 1000).unref();
++  setInterval(backupIfDue, 30 * 60 * 1000).unref();
++}
++
++module.exports = { createBackup, backupIfDue, startBackups, listBackups, backupDir, dbPath, NAME_RE, DATA_DIR, getLastError: () => lastError };
+diff --git a/backend/src/lib/banners.js b/backend/src/lib/banners.js
+new file mode 100644
+index 0000000..24e550e
+--- /dev/null
++++ b/backend/src/lib/banners.js
+@@ -0,0 +1,27 @@
++// Which customer-display banner (if any) is running right now. Time is the
++// server's local clock, so the shop's TZ (docker-compose sets Africa/Nairobi)
++// decides what "5pm" means.
++const prisma = require('./prisma');
++
++const pad = (n) => String(n).padStart(2, '0');
++
++function isLive(b, now = new Date()) {
++  if (!b.active) return false;
++  const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
++  const overnight = b.endTime < b.startTime;
++  // After midnight, an overnight banner still belongs to the day it started on.
++  const startDay = overnight && clock < b.endTime ? new Date(now.getTime() - 86400000) : now;
++  const startKey = `${startDay.getFullYear()}-${pad(startDay.getMonth() + 1)}-${pad(startDay.getDate())}`;
++  if (!b.days.includes(String(startDay.getDay()))) return false;
++  if (b.startDate && startKey < b.startDate) return false;
++  if (b.endDate && startKey > b.endDate) return false;
++  return overnight ? clock >= b.startTime || clock < b.endTime : clock >= b.startTime && clock < b.endTime;
++}
++
++async function liveBanner(now = new Date()) {
++  const all = await prisma.displayBanner.findMany({ where: { active: true }, orderBy: { id: 'desc' } });
++  const b = all.find((x) => isLive(x, now));
++  return b ? { id: b.id, title: b.title, subtitle: b.subtitle, theme: b.theme } : null;
++}
++
++module.exports = { isLive, liveBanner };
+diff --git a/backend/src/lib/batches.js b/backend/src/lib/batches.js
+new file mode 100644
+index 0000000..d7085fc
+--- /dev/null
++++ b/backend/src/lib/batches.js
+@@ -0,0 +1,33 @@
++// Expiry tracking. Product.stock stays the single source of truth; a batch only
++// records "this many arrived with this expiry date". Shops sell the earliest
++// expiry first, so what is still on the shelf is the latest-expiring stock:
++// hand the current stock out to batches from the latest expiry backwards.
++// Nothing has to hook into sales, returns or stock edits, so it cannot drift.
++const r3 = (n) => Math.round(n * 1000) / 1000;
++
++// -> batches (earliest expiry first) each with `remaining`.
++function allocate(stock, batches) {
++  let left = Math.max(0, stock);
++  return [...batches]
++    .sort((a, b) => b.expiryDate.localeCompare(a.expiryDate) || b.id - a.id)
++    .map((batch) => {
++      const remaining = r3(Math.min(batch.quantity, left));
++      left = r3(left - remaining);
++      return { ...batch, remaining };
++    })
++    .reverse();
++}
++
++// Writes what is left back into the batches and drops the sold-out ones. Done
++// before anything adds or removes a batch, so old history cannot resurface.
++async function settle(tx, productId) {
++  const product = await tx.product.findUnique({ where: { id: productId }, include: { batches: true } });
++  const batches = allocate(product.stock, product.batches);
++  for (const b of batches) {
++    if (b.remaining <= 0) await tx.batch.delete({ where: { id: b.id } });
++    else if (b.remaining !== b.quantity) await tx.batch.update({ where: { id: b.id }, data: { quantity: b.remaining } });
++  }
++  return { product, batches: batches.filter((b) => b.remaining > 0) };
++}
++
++module.exports = { allocate, settle, r3 };
+diff --git a/backend/src/lib/checkout.js b/backend/src/lib/checkout.js
+index f4da911..795e0c0 100644
+--- a/backend/src/lib/checkout.js
++++ b/backend/src/lib/checkout.js
+@@ -386,6 +386,7 @@ async function performCheckoutOnce(body, ctx = {}) {
+         discountValue: body.discountValue,
+         pointsRedeemed,
+         settings,
++        wholesaleCustomer: customer?.priceLevel === 'WHOLESALE',
+       });
+ 
+       const saleTotal = computed.totalAmount;
+@@ -425,8 +426,11 @@ async function performCheckoutOnce(body, ctx = {}) {
+         duePaidIntent = round2(Math.min(body.duePaid, customer.totalDue));
+       }
+ 
+-      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < payable) {
+-        throw httpError(`Card payment (${verifiedTerminal.amount}) is less than the bill (${payable})`, 402);
++      // A CARD sale is treated as tendering the bill AND any old due being cleared,
++      // so the verified payment has to cover both.
++      const cardMustCover = round2(payable + duePaidIntent);
++      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < cardMustCover) {
++        throw httpError(`Card payment (${verifiedTerminal.amount}) is less than the amount due (${cardMustCover})`, 402);
+       }
+       const paymentMethod = verifiedTerminal ? 'CARD' : body.paymentMethod;
+       const tenderedCash = paymentMethod === 'CASH' ? body.amountPaid : payable + duePaidIntent;
+@@ -448,6 +452,18 @@ async function performCheckoutOnce(body, ctx = {}) {
+         );
+       }
+ 
++      // Credit limit: a bill that adds to the debt may not push it past the limit.
++      if (dueAmount > 0) {
++        const limit = customer.creditLimit ?? settings.defaultCreditLimit;
++        const owing = round2(customer.totalDue + dueAmount - previousDuePaid);
++        if (limit != null && owing > limit + 0.005) {
++          throw Object.assign(
++            new Error(`Credit limit reached: ${customer.name} would owe ${owing}, the limit is ${limit}`),
++            { status: 409, code: 'CREDIT_LIMIT' }
++          );
++        }
++      }
++
+       const openShift = ctx.user ? await tx.shift.findFirst({ where: { userId: ctx.user.id, closedAt: null }, select: { id: true } }) : null;
+       const invoiceNumber = await nextInvoiceNumber(tx);
+       const created = await tx.invoice.create({
+diff --git a/backend/src/lib/pricing.js b/backend/src/lib/pricing.js
+index 57b7c5f..03b6a87 100644
+--- a/backend/src/lib/pricing.js
++++ b/backend/src/lib/pricing.js
+@@ -44,6 +44,17 @@ function effectivePrice(product) {
+   return round2(product.sellingPrice - amt);
+ }
+ 
++// The wholesale price applies to wholesale customers, or to anyone buying at
++// least wholesaleMinQty. It is not stacked on the standing discount: the
++// customer pays whichever of the two is lower.
++function unitPrice(product, quantity, wholesaleCustomer = false) {
++  const retail = effectivePrice(product);
++  const { wholesalePrice, wholesaleMinQty } = product;
++  if (wholesalePrice == null) return retail;
++  const qualifies = wholesaleCustomer || (wholesaleMinQty > 0 && quantity + 1e-9 >= wholesaleMinQty);
++  return qualifies ? Math.min(retail, wholesalePrice) : retail;
++}
++
+ /**
+  * @param {Array<{product, quantity}>} lines  product = catalog row (authoritative price/tax)
+  * @param {object} opts { discountType, discountValue, pointsRedeemed, settings }
+@@ -54,7 +65,10 @@ function computeSale(lines, opts) {
+ 
+   const gstEnabled = !!settings?.gstEnabled;
+ 
+-  const effectivePrices = lines.map((l) => effectivePrice(l.product));
++  // The minimum quantity counts every line of the same product together.
++  const perProduct = new Map();
++  for (const l of lines) perProduct.set(l.product.id, (perProduct.get(l.product.id) || 0) + l.quantity);
++  const effectivePrices = lines.map((l) => unitPrice(l.product, perProduct.get(l.product.id), opts.wholesaleCustomer));
+   // MRP-inclusive line totals — this IS what the customer pays before any
+   // order-level discount, not a pre-tax figure to add GST onto.
+   const bases = lines.map((l, i) => round2(effectivePrices[i] * l.quantity));
+@@ -122,4 +136,4 @@ function computeSale(lines, opts) {
+   };
+ }
+ 
+-module.exports = { computeSale, round2, effectivePrice };
++module.exports = { computeSale, round2, effectivePrice, unitPrice };
+diff --git a/backend/src/lib/region.js b/backend/src/lib/region.js
+index df388af..48fb61a 100644
+--- a/backend/src/lib/region.js
++++ b/backend/src/lib/region.js
+@@ -4,6 +4,7 @@
+ 
+ const SPAIN_CURRENCY = 'EUR';
+ const INDIA_CURRENCY = 'INR';
++const KENYA_CURRENCY = 'KES';
+ 
+ // Spain wording on customer documents: IVA, the NIF, a simplified-invoice
+ // title. Follows the shop turning VERI*FACTU on.
+@@ -17,6 +18,11 @@ const supportsUpi = (shop) => shop?.currencyCode === INDIA_CURRENCY;
+ 
+ // Customer phone numbers are stored without a country code; add India's
+ // when a 10-digit number is used to open a WhatsApp link from a rupee shop.
+-const withCountryPrefix = (shop, phone) => (phone.length === 10 && shop?.currencyCode === INDIA_CURRENCY ? `91${phone}` : phone);
++const withCountryPrefix = (shop, phone) => {
++  if (phone.length === 10 && shop?.currencyCode === INDIA_CURRENCY) return `91${phone}`;
++  // Kenya: 07XXXXXXXX / 01XXXXXXXX become 2547... / 2541...
++  if (shop?.currencyCode === KENYA_CURRENCY && /^0[17]\d{8}$/.test(phone)) return `254${phone.slice(1)}`;
++  return phone;
++};
+ 
+ module.exports = { SPAIN_CURRENCY, usesSpanishInvoices, verifactuActive, supportsUpi, withCountryPrefix };
+diff --git a/backend/src/lib/reports.js b/backend/src/lib/reports.js
+index ffe19b3..af8ad0b 100644
+--- a/backend/src/lib/reports.js
++++ b/backend/src/lib/reports.js
+@@ -245,4 +245,4 @@ async function taxSummaryCsv(from, to) {
+   return toCsv([['Tax rate %', 'Taxable value', 'Tax', 'Gross'], ...rows.map((r) => [r.rate, round2(Number(r.taxable)), round2(Number(r.tax)), round2(Number(r.gross))])]);
+ }
+ 
+-module.exports = { overview, compare, gstr1, gstr1Csv, taxSummaryCsv, totalsFor, dayKey };
++module.exports = { overview, compare, gstr1, gstr1Csv, taxSummaryCsv, totalsFor, dayKey, parseRange };
+diff --git a/backend/src/routes/backup.js b/backend/src/routes/backup.js
+new file mode 100644
+index 0000000..7b73ed6
+--- /dev/null
++++ b/backend/src/routes/backup.js
+@@ -0,0 +1,48 @@
++const express = require('express');
++const path = require('path');
++const { z } = require('zod');
++const prisma = require('../lib/prisma');
++const { requireAuth, requireAdmin, requirePasswordConfirm } = require('../middleware/auth');
++const { getSettings } = require('../lib/settings');
++const backup = require('../lib/backup');
++
++const router = express.Router();
++router.use(requireAuth, requireAdmin);
++
++router.get('/', async (req, res) => {
++  const shop = await getSettings();
++  res.json({
++    enabled: shop?.backupEnabled ?? true,
++    keep: shop?.backupKeep ?? 14,
++    lastAt: shop?.backupLastAt ?? null,
++    folder: backup.backupDir(),
++    lastError: backup.getLastError(),
++    files: backup.listBackups(),
++  });
++});
++
++router.put('/', async (req, res) => {
++  const parsed = z.object({ enabled: z.boolean(), keep: z.number().int().min(1).max(365) }).safeParse(req.body);
++  const shop = await getSettings();
++  if (!parsed.success || !shop) return res.status(400).json({ error: 'Invalid input' });
++  await prisma.shopSettings.update({ where: { id: shop.id }, data: { backupEnabled: parsed.data.enabled, backupKeep: parsed.data.keep } });
++  res.json({ ok: true });
++});
++
++router.post('/run', async (req, res) => {
++  try {
++    res.status(201).json({ name: await backup.createBackup() });
++  } catch (err) {
++    console.error('backup failed', err);
++    res.status(500).json({ error: `Backup failed: ${err.message}` });
++  }
++});
++
++// The file holds every record and the server's secret keys, so ask again.
++router.post('/download', requirePasswordConfirm, (req, res) => {
++  const name = String(req.body?.name || '');
++  if (!backup.NAME_RE.test(name) || !backup.listBackups().some((f) => f.name === name)) return res.status(404).json({ error: 'Not found' });
++  res.download(path.join(backup.backupDir(), name), name, { dotfiles: 'allow' });
++});
++
++module.exports = router;
+diff --git a/backend/src/routes/banners.js b/backend/src/routes/banners.js
+new file mode 100644
+index 0000000..ed2ea34
+--- /dev/null
++++ b/backend/src/routes/banners.js
+@@ -0,0 +1,57 @@
++// Timed customer-display banners ("Happy hour 5-7pm", "Black Friday").
++const express = require('express');
++const { z } = require('zod');
++const prisma = require('../lib/prisma');
++const { requireAuth, requireAdmin } = require('../middleware/auth');
++
++const router = express.Router();
++router.use(requireAuth);
++
++const THEMES = ['classic', 'glass', 'glass-sunset', 'glass-pearl', 'glass-brand', 'glass-festive', 'glass-blackfriday'];
++const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
++const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
++const schema = z.object({
++  title: z.string().trim().min(1).max(80),
++  subtitle: z.string().trim().max(160).nullable().optional(),
++  startTime: time.default('00:00'),
++  endTime: time.default('23:59'),
++  days: z.string().regex(/^[0-6]{1,7}$/).default('0123456'),
++  startDate: date.nullable().optional(),
++  endDate: date.nullable().optional(),
++  theme: z.enum(THEMES).nullable().optional(),
++  active: z.boolean().default(true),
++});
++
++const clean = (d) => ({ ...d, days: [...new Set(d.days)].sort().join(''), subtitle: d.subtitle || null, startDate: d.startDate || null, endDate: d.endDate || null, theme: d.theme || null });
++
++router.get('/', async (_req, res) => {
++  res.json(await prisma.displayBanner.findMany({ orderBy: { id: 'desc' } }));
++});
++
++router.post('/', requireAdmin, async (req, res) => {
++  const p = schema.safeParse(req.body);
++  if (!p.success) return res.status(400).json({ error: 'Invalid banner', details: p.error.flatten() });
++  res.status(201).json(await prisma.displayBanner.create({ data: clean(p.data) }));
++});
++
++router.put('/:id', requireAdmin, async (req, res) => {
++  const id = Number(req.params.id);
++  const p = schema.partial().safeParse(req.body);
++  if (!Number.isInteger(id) || !p.success) return res.status(400).json({ error: 'Invalid banner' });
++  const data = { ...p.data };
++  if (data.days) data.days = [...new Set(data.days)].sort().join('');
++  try {
++    res.json(await prisma.displayBanner.update({ where: { id }, data }));
++  } catch {
++    res.status(404).json({ error: 'Banner not found' });
++  }
++});
++
++router.delete('/:id', requireAdmin, async (req, res) => {
++  const id = Number(req.params.id);
++  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
++  await prisma.displayBanner.deleteMany({ where: { id } });
++  res.status(204).end();
++});
++
++module.exports = router;
+diff --git a/backend/src/routes/customers.js b/backend/src/routes/customers.js
+index d498ccf..2ac3aab 100644
+--- a/backend/src/routes/customers.js
++++ b/backend/src/routes/customers.js
+@@ -6,6 +6,8 @@ const { makePortalToken } = require('../lib/publicLink');
+ const { round2 } = require('../lib/pricing');
+ 
+ const { publicBaseUrl, httpError } = require('../lib/http');
++const { getSettings } = require('../lib/settings');
++const { withCountryPrefix } = require('../lib/region');
+ const router = express.Router();
+ router.use(requireAuth);
+ 
+@@ -14,6 +16,26 @@ const customerSchema = z.object({
+   phone: z.string().trim().min(3).max(30),
+   email: z.string().trim().max(200).optional().or(z.literal('')),
+   gstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
++  creditLimit: z.number().min(0).max(100_000_000).nullable().optional(),
++  priceLevel: z.enum(['RETAIL', 'WHOLESALE']).optional(),
++});
++
++// Only an admin decides who gets more credit or wholesale prices.
++const changesTerms = (data) => data.creditLimit !== undefined || data.priceLevel !== undefined;
++const termsRefused = { error: 'Only an admin can set credit limits and price levels', code: 'PERMISSION_DENIED' };
++
++// POST /api/customers/:id/reminder — a WhatsApp message about the balance,
++// sent by the shopkeeper from their own WhatsApp.
++router.post('/:id/reminder', requirePerm('customers'), async (req, res) => {
++  const id = Number(req.params.id);
++  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid customer id' });
++  const [customer, shop] = await Promise.all([prisma.customer.findUnique({ where: { id } }), getSettings()]);
++  if (!customer || !shop) return res.status(404).json({ error: 'Customer not found' });
++  if (!(customer.totalDue >= 0.01)) return res.status(400).json({ error: 'This customer has no outstanding due' });
++  const text = `Hello ${customer.name}, this is a friendly reminder from ${shop.shopName}: your balance is ${shop.currencySymbol} ${customer.totalDue.toFixed(2)}. Kindly clear it when you can. Thank you.`;
++  const phone = withCountryPrefix(shop, customer.phone.replace(/\D/g, ''));
++  await prisma.customer.update({ where: { id }, data: { lastRemindedAt: new Date() } });
++  res.json({ text, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(text)}` });
++});
+ 
+ // GET /api/customers?q=search
+@@ -98,9 +120,10 @@ router.get('/:id/portal-link', async (req, res) => {
+   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
+   const customer = await prisma.customer.findUnique({ where: { id } });
+   if (!customer) return res.status(404).json({ error: 'Customer not found' });
++  const shop = await getSettings();
+   const origin = publicBaseUrl(req);
+   const url = `${origin.replace(/\/$/, '')}/me/${makePortalToken(id)}`;
+-  res.json({ url, whatsappUrl: `https://wa.me/${customer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Your loyalty & receipts page: ${url}`)}` });
++  res.json({ url, whatsappUrl: `https://wa.me/${withCountryPrefix(shop, customer.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Your loyalty & receipts page: ${url}`)}` });
+ });
+ 
+ router.post('/', requirePerm('customers'), async (req, res) => {
+@@ -108,6 +131,7 @@ router.post('/', requirePerm('customers'), async (req, res) => {
+   if (!parsed.success) {
+     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
+   }
++  if (changesTerms(parsed.data) && req.user.role !== 'admin') return res.status(403).json(termsRefused);
+   const existing = await prisma.customer.findUnique({ where: { phone: parsed.data.phone } });
+   if (existing) return res.status(409).json({ error: 'A customer with that phone already exists', customer: existing });
+ 
+@@ -176,6 +200,7 @@ router.put('/:id', requirePerm('customers'), async (req, res) => {
+   if (!parsed.success) {
+     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
+   }
++  if (changesTerms(parsed.data) && req.user.role !== 'admin') return res.status(403).json(termsRefused);
+   try {
+     const customer = await prisma.customer.update({ where: { id }, data: parsed.data });
+     res.json(customer);
+diff --git a/backend/src/routes/display.js b/backend/src/routes/display.js
+index b7b234e..d59ff22 100644
+--- a/backend/src/routes/display.js
++++ b/backend/src/routes/display.js
+@@ -12,6 +12,11 @@ const fs = require('fs');
+ const path = require('path');
+ const rateLimit = require('express-rate-limit');
+ const { requireAuth } = require('../middleware/auth');
++const prisma = require('../lib/prisma');
++const { readProductImage } = require('../lib/productImages');
++const { effectivePrice } = require('../lib/pricing');
++const { getSettings } = require('../lib/settings');
++const { liveBanner } = require('../lib/banners');
+ 
+ const router = express.Router();
+ const KEY_FILE = path.join(__dirname, '..', '..', 'data', 'display-key');
+@@ -68,4 +73,43 @@ router.get('/state', pollLimiter, (req, res) => {
+   res.json({ seq: current.seq, changed: true, state: current.state });
+ });
+ 
++// Product photos and the idle-screen showcase. A second device has no session,
++// so the display key is accepted; the same-browser window uses its login.
++const keyOrAuth = (req, res, next) => {
++  if (req.query.key === undefined) return requireAuth(req, res, next);
++  if (!keyOk(req.query.key)) return res.status(403).json({ error: 'Invalid display link' });
++  next();
++};
++
++router.get('/image/:name', keyOrAuth, (req, res) => {
++  const name = req.params.name;
++  const buf = readProductImage(name); // validates the name
++  if (!buf) return res.status(404).json({ error: 'Not found' });
++  res.set('Cache-Control', 'private, max-age=31536000, immutable');
++  res.set('X-Content-Type-Options', 'nosniff');
++  res.type(name.slice(name.lastIndexOf('.') + 1));
++  res.send(buf);
++});
++
++// Only what a shelf label shows: never cost price or stock counts.
++router.get('/showcase', keyOrAuth, async (req, res) => {
++  const products = await prisma.product.findMany({
++    where: { imageFile: { not: null }, stock: { gt: 0 } },
++    orderBy: { updatedAt: 'desc' },
++    take: 40,
++    select: { name: true, imageFile: true, sellingPrice: true, discountType: true, discountValue: true },
++  });
++  const items = products.map((p) => ({ name: p.name, image: p.imageFile, price: effectivePrice(p), was: p.sellingPrice }));
++  items.sort((a, b) => Number(b.was > b.price) - Number(a.was > a.price)); // offers first
++  const shop = await getSettings();
++  res.json({
++    symbol: shop?.currencySymbol || '',
++    items: items.slice(0, 12),
++    brand: { color: shop?.brandColor || null, logo: shop?.logoFile || null },
++    whatsapp: shop?.displayWhatsapp || null,
++    receiptQr: shop?.displayReceiptQr !== false,
++    banner: await liveBanner(),
++  });
++});
++
+ module.exports = router;
+diff --git a/backend/src/routes/expenses.js b/backend/src/routes/expenses.js
+new file mode 100644
+index 0000000..1b1b729
+--- /dev/null
++++ b/backend/src/routes/expenses.js
+@@ -0,0 +1,78 @@
++// Running costs, and what is left of each day's sales after them.
++const express = require('express');
++const { z } = require('zod');
++const prisma = require('../lib/prisma');
++const { requireAuth, requireAdmin, requirePerm } = require('../middleware/auth');
++const { parseRange, dayKey } = require('../lib/reports');
++const { round2 } = require('../lib/pricing');
++
++const router = express.Router();
++router.use(requireAuth, requirePerm('reports'));
++
++const schema = z.object({
++  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
++  category: z.string().trim().min(1).max(60),
++  amount: z.number().positive().max(100_000_000),
++  note: z.string().trim().max(200).optional(),
++  paidBy: z.enum(['CASH', 'MPESA', 'BANK']).default('CASH'),
++});
++
++// GET /api/expenses?from=&to= — expenses plus a day-by-day profit table.
++router.get('/', async (req, res) => {
++  let range;
++  try {
++    range = parseRange(req.query.from, req.query.to, 30);
++  } catch (err) {
++    return res.status(err.status || 400).json({ error: err.message });
++  }
++  const { start, end } = range;
++  const days = new Map();
++  for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) days.set(dayKey(d), { date: dayKey(d), sales: 0, grossProfit: 0, expenses: 0, netProfit: 0 });
++
++  const between = { createdAt: { gte: start, lt: end } };
++  const [expenses, invoices, returns] = await Promise.all([
++    prisma.expense.findMany({ where: { date: { gte: dayKey(start), lte: dayKey(new Date(end.getTime() - 1)) } }, orderBy: [{ date: 'desc' }, { id: 'desc' }] }),
++    prisma.invoice.findMany({ where: between, include: { items: true } }),
++    prisma.return.findMany({ where: between, include: { items: { include: { invoiceItem: true } } } }),
++  ]);
++  for (const inv of invoices) {
++    const day = days.get(dayKey(inv.createdAt));
++    if (!day) continue;
++    day.sales += inv.totalAmount;
++    day.grossProfit += inv.items.reduce((a, it) => a + it.total - it.taxAmount - it.costPrice * it.quantity, 0) - inv.loyaltyDiscount;
++  }
++  // Goods brought back undo their sale: less money kept, but the stock is back.
++  for (const r of returns) {
++    const day = days.get(dayKey(r.createdAt));
++    if (!day) continue;
++    for (const ri of r.items) {
++      const it = ri.invoiceItem;
++      const exTax = it.total > 0 ? 1 - it.taxAmount / it.total : 1;
++      day.sales -= ri.refundAmount;
++      day.grossProfit -= ri.refundAmount * exTax - it.costPrice * ri.quantity;
++    }
++  }
++  for (const e of expenses) {
++    const day = days.get(e.date);
++    if (day) day.expenses += e.amount;
++  }
++  const daily = [...days.values()].reverse().map((d) => ({ date: d.date, sales: round2(d.sales), grossProfit: round2(d.grossProfit), expenses: round2(d.expenses), netProfit: round2(d.grossProfit - d.expenses) }));
++  const totals = daily.reduce((t, d) => ({ sales: round2(t.sales + d.sales), grossProfit: round2(t.grossProfit + d.grossProfit), expenses: round2(t.expenses + d.expenses), netProfit: round2(t.netProfit + d.netProfit) }), { sales: 0, grossProfit: 0, expenses: 0, netProfit: 0 });
++  res.json({ from: dayKey(start), to: dayKey(new Date(end.getTime() - 1)), totals, daily, expenses });
++});
++
++router.post('/', async (req, res) => {
++  const p = schema.safeParse(req.body);
++  if (!p.success) return res.status(400).json({ error: 'Enter a category and an amount' });
++  const row = await prisma.expense.create({ data: { ...p.data, date: p.data.date || dayKey(new Date()), note: p.data.note || null, userName: req.user.name } });
++  res.status(201).json(row);
++});
++
++router.delete('/:id', requireAdmin, async (req, res) => {
++  const id = Number(req.params.id);
++  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid id' });
++  await prisma.expense.deleteMany({ where: { id } });
++  res.status(204).end();
++});
++
++module.exports = router;
+diff --git a/backend/src/routes/products.js b/backend/src/routes/products.js
+index 847ca75..b92f898 100644
+--- a/backend/src/routes/products.js
++++ b/backend/src/routes/products.js
+@@ -46,6 +46,10 @@ const fields = {
+   warrantyMonths: z.number().int().min(0).max(240),
+   reorderPoint: z.number().min(0).max(1_000_000),
+   supplierId: z.number().int().positive().nullable(),
++  wholesalePrice: z.number().min(0).nullable(),
++  wholesaleMinQty: z.number().positive().max(1_000_000).nullable(),
++  bulkParentId: z.number().int().positive().nullable(),
++  unitsPerParent: z.number().positive().max(1_000_000).nullable(),
+   // Photo: a PNG/JPEG/WebP data URL to set it, null to remove it. `imageUrl` is
+   // the online-lookup suggestion (allow-listed hosts only, fetched server-side).
+   image: z.string().max(1_200_000).nullable(),
+@@ -62,6 +66,10 @@ const createSchema = z.object({
+   supplierId: fields.supplierId.default(null),
+   image: fields.image.optional(),
+   imageUrl: fields.imageUrl.optional(),
++  wholesalePrice: fields.wholesalePrice.default(null),
++  wholesaleMinQty: fields.wholesaleMinQty.default(null),
++  bulkParentId: fields.bulkParentId.default(null),
++  unitsPerParent: fields.unitsPerParent.default(null),
+ });
+ const updateSchema = z.object(fields).partial();
+ 
+@@ -110,6 +118,24 @@ function normalizeDiscount(data) {
+   return data;
+ }
+ 
++// A bulk link needs a pack size, and the chain of packs must not loop.
++async function checkBulkLink(id, data) {
++  if (data.bulkParentId === undefined) return;
++  if (data.bulkParentId === null) {
++    data.unitsPerParent = null;
++    return;
++  }
++  const current = id ? await prisma.product.findUnique({ where: { id } }) : null;
++  if (!(data.unitsPerParent ?? current?.unitsPerParent)) throw httpError('Say how many units one bulk pack makes', 400);
++  let next = data.bulkParentId;
++  for (let depth = 0; next; depth++) {
++    if (next === id || depth > 10) throw httpError('A product cannot be packed from itself', 400);
++    const parent = await prisma.product.findUnique({ where: { id: next } });
++    if (!parent) throw httpError('Bulk product not found', 404);
++    next = parent.bulkParentId;
++  }
++}
++
+ // GET /api/products?q=search
+ router.get('/', async (req, res) => {
+   const q = (req.query.q || '').toString().trim();
+@@ -219,6 +245,7 @@ router.post('/', requirePerm('inventory'), async (req, res) => {
+ 
+   let data;
+   try {
++    await checkBulkLink(null, parsed.data);
+     data = await applyImage(normalizeDiscount(parsed.data));
+   } catch (err) {
+     return res.status(err.status || 400).json({ error: err.message });
+@@ -237,6 +264,7 @@ router.put('/:id', requirePerm('inventory'), async (req, res) => {
+   }
+   let data;
+   try {
++    await checkBulkLink(id, parsed.data);
+     data = await applyImage(normalizeDiscount(parsed.data));
+   } catch (err) {
+     return res.status(err.status || 400).json({ error: err.message });
+diff --git a/backend/src/routes/settings.js b/backend/src/routes/settings.js
+index f8e3f15..34c40ab 100644
+--- a/backend/src/routes/settings.js
++++ b/backend/src/routes/settings.js
+@@ -4,6 +4,7 @@ const prisma = require('../lib/prisma');
+ const { requireAuth, requireAdmin, requirePasswordConfirm, readSession } = require('../middleware/auth');
+ const { CURRENCIES, symbolFor } = require('../lib/currency');
+ const { saveSignature } = require('../lib/signatures');
++const { saveProductImage } = require('../lib/productImages');
+ 
+ const { getSettings } = require('../lib/settings');
+ const router = express.Router();
+@@ -48,6 +49,10 @@ const fields = {
+   termsText: z.string().trim().max(600).optional().or(z.literal('')),
+   cashDrawer: z.boolean(),
+   serialTracking: z.boolean(),
++  defaultCreditLimit: z.number().min(0).max(100_000_000).nullable(),
++  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0a7f3f').nullable(),
++  displayWhatsapp: z.string().trim().max(30).regex(/^[+\d][\d\s-]*$/, 'Digits only').nullable().or(z.literal('')).optional(),
++  displayReceiptQr: z.boolean(),
+ }
+ 
+ // POST (onboarding, create-once): every field required or defaulted.
+@@ -69,6 +74,9 @@ const createSchema = z.object({
+   invoiceLayout: fields.invoiceLayout.default('receipt'),
+   cashDrawer: fields.cashDrawer.default(false),
+   serialTracking: fields.serialTracking.default(false),
++  defaultCreditLimit: fields.defaultCreditLimit.default(null),
++  displayReceiptQr: fields.displayReceiptQr.default(true),
++  brandColor: fields.brandColor.default(null),
+ }
+ 
+ // PUT (partial update): no defaults anywhere, so an omitted key is simply
+@@ -160,4 +168,25 @@ router.delete('/signature', requireAuth, requireAdmin, requirePasswordConfirm, a
+   res.status(204).end();
+ });
+ 
++// PUT /api/settings/logo — the shop logo (PNG/JPEG/WebP data URL, max 800 KB),
++// shown on the customer display.
++router.put('/logo', requireAuth, requireAdmin, requirePasswordConfirm, async (req, res) => {
++  const existing = await getSettings();
++  if (!existing) return res.status(404).json({ error: 'No shop settings' });
++  try {
++    const file = saveProductImage(req.body?.image);
++    const updated = await prisma.shopSettings.update({ where: { id: existing.id }, data: { logoFile: file } });
++    res.json({ logoFile: updated.logoFile });
++  } catch (err) {
++    res.status(err.status || 500).json({ error: err.message });
++  }
++});
++
++router.delete('/logo', requireAuth, requireAdmin, requirePasswordConfirm, async (req, res) => {
++  const existing = await getSettings();
++  if (!existing) return res.status(404).json({ error: 'No shop settings' });
++  await prisma.shopSettings.update({ where: { id: existing.id }, data: { logoFile: null } });
++  res.status(204).end();
++});
++
+ module.exports = router.

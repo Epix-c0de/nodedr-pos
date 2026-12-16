@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = 'edge';
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";

@@ -1,5 +1,7 @@
 "use client";
 
+export const runtime = 'edge';
+
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
