@@ -37,12 +37,15 @@ let lastSent = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function postDisplay(state: DisplayState) {
-  try {
-    const ch = new BroadcastChannel(DISPLAY_CHANNEL);
-    ch.postMessage(state);
-    ch.close();
-  } catch {
-    // BroadcastChannel unsupported — same-browser mirroring is simply off.
+  // BroadcastChannel is a browser API — only run on the client side.
+  if (typeof window !== "undefined") {
+    try {
+      const ch = new BroadcastChannel(DISPLAY_CHANNEL);
+      ch.postMessage(state);
+      ch.close();
+    } catch {
+      // BroadcastChannel unsupported — same-browser mirroring is simply off.
+    }
   }
   // Server copy for other devices: skip unchanged states, coalesce bursts.
   const body = JSON.stringify(state);
