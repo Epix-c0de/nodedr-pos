@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "next dev -p 1994",
     "build": "next build",
-    "preview": "next-on-pages",
-    "deploy": "next-on-pages && wrangler pages deploy .vercel/output/static",
+    "preview": "opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "start": "next start -p 1994",
     "lint": "eslint",
     "test": "node --test \"test/*.test.ts\""
