@@ -32,6 +32,9 @@ model ShopSettings {
   logoFile       String?
   displayWhatsapp String?
   displayReceiptQr Boolean @default(true)
+  // Standing display template id (see DISPLAY_TEMPLATES / lib/displayThemes.js);
+  // null = the classic green. A live banner's theme overrides it.
+  displayTheme   String?
   shopName       String
   legalName      String?
   address1       String

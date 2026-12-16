@@ -8,6 +8,7 @@ const { saveProductImage } = require('../lib/productImages');
 
 const { getSettings } = require('../lib/settings');
 const { KENYA_CURRENCY, isValidKraPin } = require('../lib/region');
+const { DISPLAY_THEMES } = require('../lib/displayThemes');
 const router = express.Router();
 
 // Field validators with NO `.default()` — shared by both schemas below.
@@ -58,6 +59,9 @@ const fields = {
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0a7f3f').nullable(),
   displayWhatsapp: z.string().trim().max(30).regex(/^[+\d][\d\s-]*$/, 'Digits only').nullable().or(z.literal('')).optional(),
   displayReceiptQr: z.boolean(),
+  // Standing display template (null = classic green). A live banner's theme
+  // overrides it while it runs — see lib/displayThemes.js.
+  displayTheme: z.enum(DISPLAY_THEMES).nullable(),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -82,6 +86,7 @@ const createSchema = z.object({
   defaultCreditLimit: fields.defaultCreditLimit.default(null),
   displayReceiptQr: fields.displayReceiptQr.default(true),
   brandColor: fields.brandColor.default(null),
+  displayTheme: fields.displayTheme.default(null),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

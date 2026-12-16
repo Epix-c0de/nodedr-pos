@@ -108,6 +108,7 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
     brand: { color: shop?.brandColor || null, logo: shop?.logoFile || null },
     whatsapp: shop?.displayWhatsapp || null,
     receiptQr: shop?.displayReceiptQr !== false,
+    defaultTheme: shop?.displayTheme || null,
     banner: await liveBanner(),
   });
 });

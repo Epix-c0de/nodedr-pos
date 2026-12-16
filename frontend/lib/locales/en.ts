@@ -549,6 +549,8 @@ export const en = {
   "dspSettings.brandTitle": "Brand",
   "dspSettings.color": "Brand colour",
   "dspSettings.colorHint": "The glass tint follows this colour when the \u201cYour brand\u201d style is selected.",
+  "dspSettings.standingTheme": "Default screen style",
+  "dspSettings.standingThemeHint": "The customer display's background all the time — a running banner's own style overrides it while it lasts.",
   "dspSettings.logo": "Logo",
   "dspSettings.logoHint": "Shown top-left on the customer screen. PNG or JPEG, up to 800 KB.",
   "dspSettings.logoUpload": "Upload logo",

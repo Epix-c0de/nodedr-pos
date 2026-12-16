@@ -41,11 +41,18 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
   const [colorSet, setColorSet] = useState(Boolean(settings.brandColor));
   const [whatsapp, setWhatsapp] = useState(settings.displayWhatsapp ?? "");
   const [receiptQr, setReceiptQr] = useState(settings.displayReceiptQr);
+  const [standingTheme, setStandingTheme] = useState(settings.displayTheme ?? "classic");
 
   const save = useMutation({
     mutationFn: () =>
       withPasswordConfirm(t("dspSettings.confirmSave"), (confirmPassword) =>
-        api.put("/settings", { brandColor: colorSet ? color : null, displayWhatsapp: whatsapp.trim() || null, displayReceiptQr: receiptQr, confirmPassword }),
+        api.put("/settings", {
+          brandColor: colorSet ? color : null,
+          displayWhatsapp: whatsapp.trim() || null,
+          displayReceiptQr: receiptQr,
+          displayTheme: standingTheme === "classic" ? null : standingTheme,
+          confirmPassword,
+        }),
       ),
     onSuccess: (r) => {
       if (!r) return;
@@ -102,6 +109,16 @@ export function DisplayTab({ settings }: { settings: ShopSettings }) {
             {colorSet && <Button type="button" variant="secondary" onClick={() => setColorSet(false)}>×</Button>}
           </div>
           <p className="text-xs text-foreground-muted">{t("dspSettings.colorHint")}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Select
+            id="standing-theme"
+            label={t("dspSettings.standingTheme")}
+            value={standingTheme}
+            onChange={(e) => setStandingTheme(e.target.value)}
+            options={DISPLAY_TEMPLATES.map((d) => ({ value: d.id, label: t(d.labelKey) }))}
+          />
+          <p className="text-xs text-foreground-muted">{t("dspSettings.standingThemeHint")}</p>
         </div>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">{t("dspSettings.logo")}</p>

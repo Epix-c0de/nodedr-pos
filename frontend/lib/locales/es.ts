@@ -552,6 +552,8 @@ export const es: Record<TranslationKey, string> = {
   "dspSettings.brandTitle": "Marca",
   "dspSettings.color": "Color de marca",
   "dspSettings.colorHint": "El tinte del cristal sigue este color cuando se elige el estilo «Tu marca».",
+  "dspSettings.standingTheme": "Estilo de pantalla predeterminado",
+  "dspSettings.standingThemeHint": "El fondo de la pantalla del cliente todo el tiempo — el estilo de un banner en marcha lo sobreescribe mientras dure.",
   "dspSettings.logo": "Logo",
   "dspSettings.logoHint": "Se muestra arriba a la izquierda en la pantalla del cliente. PNG o JPEG, hasta 800 KB.",
   "dspSettings.logoUpload": "Subir logo",

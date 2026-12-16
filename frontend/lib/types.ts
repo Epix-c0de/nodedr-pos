@@ -60,6 +60,8 @@ export interface ShopSettings {
   logoFile: string | null;
   displayWhatsapp: string | null;
   displayReceiptQr: boolean;
+  // Standing display template id (null = classic green).
+  displayTheme: string | null;
 }
 
 export interface Product {

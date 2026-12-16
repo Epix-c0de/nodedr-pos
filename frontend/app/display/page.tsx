@@ -14,6 +14,9 @@ type ShowcaseData = {
   symbol?: string;
   brand?: { color: string | null; logo: string | null };
   whatsapp?: string | null;
+  receiptQr?: boolean;
+  // Standing template from Settings; a live banner's theme overrides it.
+  defaultTheme?: string | null;
   banner?: { id: number; title: string; subtitle: string | null; theme: string | null } | null;
 };
 
@@ -120,6 +123,7 @@ export default function CustomerDisplay() {
   const [shopSymbol, setShopSymbol] = useState("");
   const [brand, setBrand] = useState<{ color: string | null; logo: string | null }>({ color: null, logo: null });
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
+  const [defaultTheme, setDefaultTheme] = useState<string | null>(null);
   const [banner, setBanner] = useState<ShowcaseData["banner"]>(null);
 
   // Read the link key once mounted; "" means the same-browser window.
@@ -166,6 +170,7 @@ export default function CustomerDisplay() {
           setShopSymbol(d.symbol ?? "");
           setBrand(d.brand ?? { color: null, logo: null });
           setWhatsapp(d.whatsapp ?? null);
+          setDefaultTheme(d.defaultTheme ?? null);
           setBanner(d.banner ?? null);
         })
         .catch(() => {});
@@ -186,8 +191,9 @@ export default function CustomerDisplay() {
   const savings = s ? s.discount + s.lines.reduce((sum, l) => sum + Math.max(0, l.was - l.price) * l.qty, 0) : 0;
 
   // While a banner is live its theme restyles the whole screen; otherwise the
-  // classic green. "glass-brand" tints the glass with the shop's brand colour.
-  const theme = banner?.theme ?? "classic";
+  // standing template from Settings (null = classic green). "glass-brand"
+  // tints the glass with the shop's brand colour.
+  const theme = banner?.theme ?? defaultTheme ?? "classic";
   const bgClass = THEME_BG[theme] ?? THEME_BG.classic;
   const brandTint =
     theme === "glass-brand" && brand.color
