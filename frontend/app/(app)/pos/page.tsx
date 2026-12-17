@@ -73,7 +73,10 @@ export default function PosPage() {
   // M-Pesa STK push: id of the payment Safaricom's callback marked PAID,
   // together with the amount it prompted for (sent with the sale; the server
   // re-verifies it, like the card terminal's id).
-  const [mpesaPaid, setMpesaPaid] = useState<{ id: number; amount: number } | null>(null);
+  const [mpesaPaid, setMpesaPaid] = useState<{ id: number; amount: number; receipt?: string | null } | null>(null);
+  // Reason the last STK prompt failed (null while it is still pending). Drives
+  // the customer display's failure panel; cleared on resend or method change.
+  const [mpesaFail, setMpesaFail] = useState<string | null>(null);
   const [upiUri, setUpiUri] = useState<string | null>(null);
   const [displayLinkOpen, setDisplayLinkOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -83,6 +86,10 @@ export default function PosPage() {
   const [completedSale, setCompletedSale] = useState<{ id: number; invoiceNumber: string; totalAmount: number } | null>(
     null
   );
+  // Signed public link for that sale (GET /api/payments/share/:id). The
+  // customer display's thank-you screen turns it into a scannable receipt QR,
+  // so it is fetched once per completed sale and cleared with the sale.
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const [gstin, setGstin] = useState("");
@@ -159,6 +166,7 @@ export default function PosPage() {
   const addToCart = useCallback(
     (product: Product, serial?: string) => {
       setCompletedSale(null);
+      setReceiptUrl(null);
       // Serial/IMEI-tracked products are added by unit: scanning an IMEI adds
       // that exact unit; scanning the model's barcode asks for the IMEI(s).
       const asksSerial = Boolean(shop?.serialTracking && product.trackSerial);
@@ -377,6 +385,12 @@ export default function PosPage() {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.customers });
       setCompletedSale({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, totalAmount: invoice.totalAmount });
+      // Signed receipt link for the display's thank-you QR. Best-effort: a
+      // failure just means the screen shows no QR.
+      api
+        .get<{ receiptUrl: string }>(`/payments/share/${invoice.id}`)
+        .then((r) => setReceiptUrl(r.receiptUrl))
+        .catch(() => setReceiptUrl(null));
       // Phase 6: show a WhatsApp receipt toast for 10 s when we have a phone.
       const toastPhone = normaliseForApi(customerPhone);
       if (toastPhone) {
@@ -492,12 +506,29 @@ export default function PosPage() {
       // M-Pesa: tell the customer to check their phone the moment the cashier
       // picks the method, and celebrate as soon as Safaricom's callback has
       // been confirmed by the server (mpesaPaymentId only exists then).
-      mpesa: paymentMethod === "MPESA" && collectTotal > 0 ? (mpesaPaymentId ? "paid" : "waiting") : null,
+      // mpesaFail is set by MpesaPrompt's onFail when the prompt is rejected
+      // or expires, so the customer sees the reference's failure panel.
+      mpesa:
+        paymentMethod === "MPESA" && collectTotal > 0
+          ? mpesaPaymentId
+            ? "paid"
+            : mpesaFail
+              ? "failed"
+              : "waiting"
+          : null,
+      mpesaPhone:
+        paymentMethod === "MPESA" && collectTotal > 0
+          ? normaliseForApi(customerPhone) || null
+          : null,
+      mpesaCode: mpesaPaymentId ? mpesaPaid?.receipt ?? null : null,
       thankYou: cart.length === 0 && !!completedSale,
+      // Receipt reference + scannable link for the thank-you screen.
+      receiptNo: completedSale?.invoiceNumber ?? null,
+      receiptUrl,
       // Show change due on the customer screen the moment cash is entered.
       changeDue: paymentMethod === "CASH" && changeDue > 0 ? changeDue : null,
     });
-  }, [cart, quote, priceOf, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, mpesaPaymentId]);
+  }, [cart, quote, priceOf, shop?.shopName, shop?.currencyCode, sym, completedSale, receiptUrl, paymentMethod, collectTotal, mpesaPaymentId, mpesaFail, mpesaPaid, customerPhone]);
 
   const maxRedeemable = customer && shop?.loyaltyEnabled ? customer.loyaltyPoints : 0;
 
@@ -598,7 +629,7 @@ export default function PosPage() {
           <div className="flex items-center gap-2">
             <ReceiptActions invoiceId={completedSale.id} />
             <ShareActions invoiceId={completedSale.id} />
-            <Button type="button" variant="ghost" onClick={() => setCompletedSale(null)}>
+            <Button type="button" variant="ghost" onClick={() => { setCompletedSale(null); setReceiptUrl(null); }}>
               {t("pos.dismiss")}
             </Button>
           </div>
@@ -960,7 +991,7 @@ export default function PosPage() {
                   onClick={() => {
                     setPaymentMethod(m);
                     if (m !== "CARD") setTerminalPaid(null);
-                    if (m !== "MPESA") setMpesaPaid(null);
+                    if (m !== "MPESA") { setMpesaPaid(null); setMpesaFail(null); }
                   }}
                   className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
                     paymentMethod === m
@@ -977,7 +1008,7 @@ export default function PosPage() {
             </div>
             {paymentMethod === "UPI" && shop?.upiId && collectTotal > 0 && <UpiQr amount={collectTotal} onUri={setUpiUri} />}
             {paymentMethod === "MPESA" && collectTotal > 0 && (
-              <MpesaPrompt amount={collectTotal} phone={normaliseForApi(customerPhone)} paid={mpesaPaid} onPaid={setMpesaPaid} />
+              <MpesaPrompt amount={collectTotal} phone={normaliseForApi(customerPhone)} paid={mpesaPaid} onPaid={setMpesaPaid} onFail={setMpesaFail} />
             )}
             {paymentMethod === "CARD" && shop?.terminalProvider && shop.terminalProvider !== "none" && collectTotal > 0 && (
               <TerminalCharge amount={collectTotal} reference="POS" paid={terminalPaid} onPaid={setTerminalPaid} />

@@ -36,11 +36,14 @@ export function MpesaPrompt({
   phone,
   paid,
   onPaid,
+  onFail,
 }: {
   amount: number;
   phone: string;
-  paid: { id: number; amount: number } | null;
-  onPaid: (p: { id: number; amount: number } | null) => void;
+  paid: { id: number; amount: number; receipt?: string | null } | null;
+  onPaid: (p: { id: number; amount: number; receipt?: string | null } | null) => void;
+  /** Customer-display hook: reason while the prompt is failed, null when it is pending again. */
+  onFail?: (reason: string | null) => void;
 }) {
   const { t } = useTranslation();
   const [state, setState] = useState<"idle" | "waiting" | "failed">("idle");
@@ -80,11 +83,12 @@ export function MpesaPrompt({
   async function send() {
     setFailReason("");
     setState("waiting");
+    onFail?.(null);
     startCountdown();
     try {
       const r = await api.post<{ id: number }>("/payments/mpesa/initiate", { amount, phone });
       poller.start(async () => {
-        const s = await api.get<{ status: string; resultDesc?: string; resultCode?: number }>(
+        const s = await api.get<{ status: string; receipt?: string | null; resultDesc?: string; resultCode?: number }>(
           `/payments/mpesa/status/${r.id}`,
         );
         if (s.status === "PAID") {
@@ -92,13 +96,16 @@ export function MpesaPrompt({
           clearCountdown();
           setState("idle");
           setCountdown(null);
-          onPaid({ id: r.id, amount });
+          onFail?.(null);
+          onPaid({ id: r.id, amount, receipt: s.receipt ?? null });
         } else if (s.status === "FAILED" || s.status === "EXPIRED") {
           poller.stop();
           clearCountdown();
           setState("failed");
           setCountdown(null);
-          setFailReason(mapResultCode(s.resultCode ?? null, s.resultDesc ?? null, t));
+          const reason = mapResultCode(s.resultCode ?? null, s.resultDesc ?? null, t);
+          setFailReason(reason);
+          onFail?.(reason);
         }
       }, 2000);
     } catch (e) {
@@ -106,7 +113,9 @@ export function MpesaPrompt({
       clearCountdown();
       setState("failed");
       setCountdown(null);
-      setFailReason(e instanceof ApiError ? e.message : t("mpesa.failed"));
+      const reason = e instanceof ApiError ? e.message : t("mpesa.failed");
+      setFailReason(reason);
+      onFail?.(reason);
     }
   }
 

@@ -1,10 +1,14 @@
 import type { DisplayState } from "@/lib/display";
 
 export interface ShowcaseItem {
+  id?: number;
   name: string;
   image: string | null;
   price: number;
   was: number;
+  // Optional shelf-label details (see /api/display/showcase).
+  category?: string | null;
+  unit?: string | null;
 }
 
 export interface BannerInfo {

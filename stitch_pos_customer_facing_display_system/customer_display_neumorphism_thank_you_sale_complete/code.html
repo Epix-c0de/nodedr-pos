@@ -1,0 +1,343 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Display (Neumorphism) — Thank You Sale Complete — Alder &amp; Co. Market</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-olive': '#2D5A27',
+        'brand-amber': '#B45309',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'light-primary': '#154212',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2D5A27',
+        'light-on-primary-container': '#BCF0AE',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCA',
+        'light-on-secondary-container': '#532200',
+        'light-tertiary': '#60233E',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFD9E4',
+        'light-on-tertiary-container': '#3B0520',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#EAECE5',
+        'light-on-background': '#191C18',
+        'light-surface': '#EAECE5',
+        'light-surface-dim': '#D5D8CF',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#F3F4ED',
+        'light-surface-container-low': '#EAECE5',
+        'light-surface-container': '#E2E5DC',
+        'light-surface-container-high': '#DADDD4',
+        'light-surface-container-highest': '#D2D5CC',
+        'light-on-surface': '#191C18',
+        'light-surface-variant': '#DEE5D7',
+        'light-on-surface-variant': '#42493E',
+        'light-outline': '#72796E',
+        'light-outline-variant': '#C2C9BB',
+        'light-inverse-surface': '#2E312C',
+        'light-inverse-on-surface': '#F0F1EA',
+        'light-inverse-primary': '#A1D494',
+        'dark-primary': '#A1D494',
+        'dark-on-primary': '#0A3909',
+        'dark-primary-container': '#2D5A27',
+        'dark-on-primary-container': '#BCF0AE',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#9B4500',
+        'dark-on-secondary-container': '#FFDBCA',
+        'dark-tertiary': '#FFB0CC',
+        'dark-on-tertiary': '#561B35',
+        'dark-tertiary-container': '#7C3A55',
+        'dark-on-tertiary-container': '#FFD9E4',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111410',
+        'dark-on-background': '#E2E3DC',
+        'dark-surface': '#111410',
+        'dark-surface-dim': '#111410',
+        'dark-surface-bright': '#373A35',
+        'dark-surface-container-lowest': '#0C0F0B',
+        'dark-surface-container-low': '#191C18',
+        'dark-surface-container': '#1D201C',
+        'dark-surface-container-high': '#282B26',
+        'dark-surface-container-highest': '#333631',
+        'dark-on-surface': '#E2E3DC',
+        'dark-surface-variant': '#42493E',
+        'dark-on-surface-variant': '#C2C9BB',
+        'dark-outline': '#8C9387',
+        'dark-outline-variant': '#42493E',
+        'dark-inverse-surface': '#E2E3DC',
+        'dark-inverse-on-surface': '#2E312C',
+        'dark-inverse-primary': '#3B6934',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alatsi"', 'sans-serif'],
+        'headline': ['"Alatsi"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '400' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '400' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alatsi&amp;family=Instrument+Sans:wght@400;600&amp;family=Spline+Sans+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .neu-raised {
+      box-shadow: 8px 8px 18px #c8cbc1, -8px -8px 18px #ffffff;
+    }
+    .neu-raised-sm {
+      box-shadow: 4px 4px 10px #c8cbc1, -4px -4px 10px #ffffff;
+    }
+    .neu-inset {
+      box-shadow: inset 5px 5px 12px #c8cbc1, inset -5px -5px 12px #ffffff;
+    }
+    @keyframes topTickerRtl {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .top-ticker-track {
+      display: flex;
+      width: max-content;
+      animation: topTickerRtl 24s linear infinite;
+    }
+    .top-ticker-wrap:hover .top-ticker-track {
+      animation-play-state: paused;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .top-ticker-track { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <main class="min-h-[1024px] flex flex-col gap-gutter-lg p-gutter-lg max-w-screen-2xl mx-auto" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Scrolling Graphics Strip on Top -->
+    <div class="top-ticker-wrap overflow-hidden rounded-full bg-light-primary-container text-light-on-primary-container py-gutter-sm px-gutter-md neu-raised-sm" role="region" aria-label="Scrolling store promotions">
+      <div class="top-ticker-track items-center gap-gutter-xl">
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="#BCF0AE"></circle><path d="M6 10L9 13L14 7" stroke="#154212" stroke-width="2" stroke-linecap="round"></path></svg>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-primary">Happy Hour 5–7pm · 15% Off Cold-Pressed Juices</span>
+        </div>
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="4" fill="#FFDBCA"></rect><circle cx="10" cy="10" r="3" fill="#9B4500"></circle></svg>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-primary-container">Fresh Artisan Pantry · Local Harvest Daily</span>
+        </div>
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><polygon points="10,2 18,10 10,18 2,10" fill="#BCF0AE"></polygon></svg>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-on-primary">Tap, Card, UPI &amp; M-Pesa · Instant Digital Receipts</span>
+        </div>
+        <div class="flex items-center gap-gutter-md shrink-0" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" fill="#BCF0AE"></circle><path d="M6 10L9 13L14 7" stroke="#154212" stroke-width="2" stroke-linecap="round"></path></svg>
+          <span class="font-label text-label-sm uppercase tracking-wider text-light-on-primary">Happy Hour 5–7pm · 15% Off Cold-Pressed Juices</span>
+        </div>
+        <div class="flex items-center gap-gutter-md shrink-0" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="4" fill="#FFDBCA"></rect><circle cx="10" cy="10" r="3" fill="#9B4500"></circle></svg>
+          <span class="font-label text-label-sm uppercase tracking-wider text-light-on-primary-container">Fresh Artisan Pantry · Local Harvest Daily</span>
+        </div>
+        <div class="flex items-center gap-gutter-md shrink-0" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><polygon points="10,2 18,10 10,18 2,10" fill="#BCF0AE"></polygon></svg>
+          <span class="font-label text-label-sm uppercase tracking-wider text-light-on-primary">Tap, Card, UPI &amp; M-Pesa · Instant Digital Receipts</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Store Brand Header -->
+    <header class="flex items-center justify-between gap-gutter-md px-gutter-xs">
+      <div class="flex items-center gap-gutter-md">
+        <div class="w-12 h-12 rounded-md bg-light-surface neu-raised-sm flex items-center justify-center" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="8" height="8" rx="2" fill="#154212"></rect>
+            <rect x="13" y="3" width="8" height="8" rx="4" fill="#9B4500"></rect>
+            <rect x="3" y="13" width="18" height="8" rx="2" fill="#2D5A27"></rect>
+          </svg>
+        </div>
+        <div>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Alder &amp; Co. Market</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Neighborhood Pantry &amp; Goods</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm bg-light-surface neu-inset rounded-full">
+        <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Sale complete" class="inline-block w-2.5 h-2.5 rounded-full bg-success"></span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Till #02 · Sale Complete</span>
+      </div>
+    </header>
+
+    <!-- NEW LAYOUT: Stacked Vertical Tactile Receipt Card -->
+    <section class="flex-1 flex flex-col items-center justify-center" aria-label="Sale confirmation and digital receipt">
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full max-w-4xl bg-light-surface neu-raised rounded-xl p-gutter-xl flex flex-col gap-gutter-xl">
+        <!-- Top Confirmation Header -->
+        <div class="flex flex-col items-center text-center gap-gutter-md">
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs bg-success-container text-on-success-container rounded-full">
+            <span class="material-symbols-outlined text-on-success-container" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Payment Confirmed · Receipt #ACM-4812</span>
+          </span>
+
+          <h3 data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface text-balance">
+            Thank you for shopping with us
+          </h3>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+            Your order is packed and ready. We appreciate your visit to Alder &amp; Co. Market.
+          </p>
+        </div>
+
+        <!-- Middle 3-Column Inset Metric Wells -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+          <div class="p-gutter-lg rounded-lg bg-light-surface neu-inset flex flex-col items-center gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase">Amount Paid</span>
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-primary tabular-nums">$54.86</span>
+          </div>
+
+          <div class="p-gutter-lg rounded-lg bg-success-container flex flex-col items-center gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-success-container uppercase">Total Saved</span>
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-on-success-container tabular-nums">$5.50</span>
+          </div>
+
+          <div class="p-gutter-lg rounded-lg bg-light-surface neu-inset flex flex-col items-center gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase">Items Purchased</span>
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface tabular-nums">7 units</span>
+          </div>
+        </div>
+
+        <!-- Bottom Horizontal Digital Receipt Strip -->
+        <div class="p-gutter-lg rounded-lg bg-light-surface neu-inset flex flex-col sm:flex-row items-center justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-lg">
+            <div class="p-gutter-sm bg-light-surface-bright rounded-md neu-raised-sm shrink-0">
+              <svg width="112" height="112" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR code for digital receipt #ACM-4812">
+                <rect width="21" height="21" fill="#FFFFFF"></rect>
+                <rect x="1" y="1" width="7" height="7" fill="#191C18"></rect>
+                <rect x="2" y="2" width="5" height="5" fill="#FFFFFF"></rect>
+                <rect x="3" y="3" width="3" height="3" fill="#154212"></rect>
+                <rect x="13" y="1" width="7" height="7" fill="#191C18"></rect>
+                <rect x="14" y="2" width="5" height="5" fill="#FFFFFF"></rect>
+                <rect x="15" y="3" width="3" height="3" fill="#154212"></rect>
+                <rect x="1" y="13" width="7" height="7" fill="#191C18"></rect>
+                <rect x="2" y="14" width="5" height="5" fill="#FFFFFF"></rect>
+                <rect x="3" y="15" width="3" height="3" fill="#154212"></rect>
+                <rect x="9" y="1" width="1" height="1" fill="#191C18"></rect>
+                <rect x="11" y="1" width="1" height="1" fill="#191C18"></rect>
+                <rect x="9" y="3" width="2" height="1" fill="#191C18"></rect>
+                <rect x="10" y="5" width="1" height="2" fill="#191C18"></rect>
+                <rect x="9" y="7" width="3" height="1" fill="#191C18"></rect>
+                <rect x="1" y="9" width="2" height="1" fill="#191C18"></rect>
+                <rect x="4" y="9" width="1" height="2" fill="#191C18"></rect>
+                <rect x="6" y="9" width="2" height="1" fill="#191C18"></rect>
+                <rect x="9" y="9" width="3" height="3" fill="#9B4500"></rect>
+                <rect x="13" y="9" width="2" height="1" fill="#191C18"></rect>
+                <rect x="16" y="9" width="1" height="2" fill="#191C18"></rect>
+                <rect x="18" y="9" width="2" height="1" fill="#191C18"></rect>
+                <rect x="2" y="11" width="1" height="1" fill="#191C18"></rect>
+                <rect x="6" y="11" width="1" height="1" fill="#191C18"></rect>
+                <rect x="14" y="11" width="2" height="1" fill="#191C18"></rect>
+                <rect x="18" y="11" width="2" height="1" fill="#191C18"></rect>
+                <rect x="9" y="13" width="1" height="2" fill="#191C18"></rect>
+                <rect x="11" y="13" width="2" height="1" fill="#191C18"></rect>
+                <rect x="14" y="13" width="3" height="3" fill="#191C18"></rect>
+                <rect x="15" y="14" width="1" height="1" fill="#FFFFFF"></rect>
+                <rect x="18" y="13" width="2" height="1" fill="#191C18"></rect>
+                <rect x="10" y="15" width="1" height="2" fill="#191C18"></rect>
+                <rect x="12" y="16" width="1" height="2" fill="#191C18"></rect>
+                <rect x="18" y="15" width="1" height="2" fill="#191C18"></rect>
+                <rect x="9" y="18" width="2" height="2" fill="#191C18"></rect>
+                <rect x="13" y="18" width="2" height="1" fill="#191C18"></rect>
+                <rect x="16" y="18" width="3" height="2" fill="#191C18"></rect>
+              </svg>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <h4 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Scan for Digital Receipt</h4>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant max-w-prose">Point your phone camera to save your itemized receipt — no paper required.</p>
+            </div>
+          </div>
+
+          <div class="text-right shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant block uppercase">WhatsApp Receipts</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">+1 (555) 234-8910</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+  </main>
+
+
+</body></html>

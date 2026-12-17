@@ -97,9 +97,19 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
     where: { imageFile: { not: null }, stock: { gt: 0 } },
     orderBy: { updatedAt: 'desc' },
     take: 40,
-    select: { name: true, imageFile: true, sellingPrice: true, discountType: true, discountValue: true },
+    select: { id: true, name: true, imageFile: true, sellingPrice: true, discountType: true, discountValue: true, category: true, unit: true },
   });
-  const items = products.map((p) => ({ name: p.name, image: p.imageFile, price: effectivePrice(p), was: p.sellingPrice }));
+  // id/category/unit feed the idle screen (pinned M-Pesa carousel, the
+  // "Cold-Pressed · In Stock" eyebrow and the "Per 500 ml bottle" line).
+  const items = products.map((p) => ({
+    id: p.id,
+    name: p.name,
+    image: p.imageFile,
+    price: effectivePrice(p),
+    was: p.sellingPrice,
+    category: p.category || null,
+    unit: p.unit || null,
+  }));
   items.sort((a, b) => Number(b.was > b.price) - Number(a.was > a.price)); // offers first
   const shop = await getSettings();
 
@@ -110,6 +120,9 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
   try { if (shop?.displayMpesaProducts) mpesaProducts = JSON.parse(shop.displayMpesaProducts); } catch {}
 
   res.json({
+    // Shop name is needed by the idle header: a remote display that has never
+    // received a till state has no other source for it.
+    shopName: shop?.shopName || '',
     symbol: shop?.currencySymbol || '',
     items: items.slice(0, 12),
     brand: { color: shop?.brandColor || null, logo: shop?.logoFile || null },

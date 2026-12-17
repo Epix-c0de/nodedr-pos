@@ -24,11 +24,23 @@ export interface DisplayState {
   vat?: boolean;
   total: number;
   // M-Pesa STK push: "waiting" tells the customer to check their phone,
-  // "paid" celebrates the confirmed payment.
-  mpesa?: "waiting" | "paid" | null;
+  // "paid" celebrates the confirmed payment, "failed" means Safaricom
+  // rejected or expired the prompt (see MpesaPrompt's onFail).
+  mpesa?: "waiting" | "paid" | "failed" | null;
+  // Number the STK prompt was sent to. The display masks it the way the
+  // reference does ("0712 *** 678"); null when the cashier never entered one.
+  mpesaPhone?: string | null;
+  // Safaricom receipt code for the confirmed payment ("QK84M2X9LP").
+  mpesaCode?: string | null;
   thankYou?: boolean;
   // Cash change owed to the customer.
   changeDue?: number | null;
+  // Invoice number of the completed sale ("INV-2026-00481") — printed on the
+  // thank-you screen as the receipt reference.
+  receiptNo?: string | null;
+  // Signed public receipt link (see backend lib/publicLink.receiptUrl). The
+  // thank-you screen turns it into the QR the customer can scan.
+  receiptUrl?: string | null;
 }
 
 export const DISPLAY_CHANNEL = "nodedr-pos-display";

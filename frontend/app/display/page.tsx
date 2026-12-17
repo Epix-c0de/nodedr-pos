@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DISPLAY_CHANNEL, type DisplayState, type DisplayTemplate, isDisplayTemplate, resolveSeasonalTemplate } from "@/lib/display";
-import { getTheme } from "./themes";
+import { getTheme, themeClass } from "./themes";
 import type { ShowcaseItem, BannerInfo, DisplaySettings } from "./themes/types";
 import "./display.css";
 
 // What /api/display/showcase returns.
 type ShowcaseData = {
   items: ShowcaseItem[];
+  shopName?: string;
   symbol?: string;
   brand?: { color: string | null; logo: string | null };
   whatsapp?: string | null;
@@ -68,6 +69,7 @@ export default function CustomerDisplay() {
   // Showcase + settings (refetch every 30 s so banners flip on/off).
   const [showcase, setShowcase] = useState<ShowcaseItem[] | null>(null);
   const [shopSymbol, setShopSymbol] = useState("");
+  const [showcaseShopName, setShowcaseShopName] = useState("");
   const [brand, setBrand] = useState<{ color: string | null; logo: string | null }>({ color: null, logo: null });
   const [banner, setBanner] = useState<BannerInfo | null>(null);
   const [rawTheme, setRawTheme] = useState<DisplayTemplate>("classic");
@@ -97,6 +99,7 @@ export default function CustomerDisplay() {
           if (cancelled) return;
           setShowcase(d.items ?? []);
           setShopSymbol(d.symbol ?? "");
+          setShowcaseShopName(d.shopName ?? "");
           setBrand(d.brand ?? { color: null, logo: null });
           setBanner(d.banner ?? null);
           setRawTheme((d.defaultTheme as DisplayTemplate) ?? "classic");
@@ -133,7 +136,7 @@ export default function CustomerDisplay() {
   const symbol = s?.symbol || shopSymbol;
   const money = (n: number) =>
     `${symbol} ${n.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const shopName = s?.shopName || "";
+  const shopName = s?.shopName || showcaseShopName;
 
   const sharedProps = {
     state: s ?? { shopName: "", symbol, lines: [], subtotal: 0, discount: 0, tax: 0, total: 0 },
@@ -151,25 +154,76 @@ export default function CustomerDisplay() {
   // Invalid link
   if (link === "invalid") {
     return (
-      <main className="flex h-dvh items-center justify-center bg-light-surface text-light-on-surface p-8 text-center">
-        <p className="text-title-lg text-light-on-surface-variant">
-          This display link is not valid. Open it again from the POS &quot;Customer Display&quot; button.
-        </p>
-      </main>
+      <DisplayRoot theme={activeTheme} dark={dspSettings.darkMode}>
+        <main className="flex h-dvh items-center justify-center bg-light-surface text-light-on-surface p-8 text-center">
+          <p className="text-title-lg text-light-on-surface-variant">
+            This display link is not valid. Open it again from the POS &quot;Customer Display&quot; button.
+          </p>
+        </main>
+      </DisplayRoot>
     );
   }
 
   const idle = !s || (s.lines.length === 0 && !s.thankYou);
 
   // Thank-you
-  if (s?.thankYou) return <theme.ThankYou {...sharedProps} />;
+  if (s?.thankYou) {
+    return (
+      <DisplayRoot theme={activeTheme} dark={dspSettings.darkMode}>
+        <theme.ThankYou {...sharedProps} />
+      </DisplayRoot>
+    );
+  }
 
-  // M-Pesa waiting or confirmed
-  if (s?.mpesa === "waiting" || s?.mpesa === "paid") return <theme.Mpesa {...sharedProps} />;
+  // M-Pesa waiting, confirmed or rejected — the screen shows the matching panel
+  if (s?.mpesa === "waiting" || s?.mpesa === "paid" || s?.mpesa === "failed") {
+    return (
+      <DisplayRoot theme={activeTheme} dark={dspSettings.darkMode}>
+        <theme.Mpesa {...sharedProps} />
+      </DisplayRoot>
+    );
+  }
 
   // Active cart
-  if (!idle) return <theme.Checkout {...sharedProps} />;
+  if (!idle) {
+    return (
+      <DisplayRoot theme={activeTheme} dark={dspSettings.darkMode}>
+        <theme.Checkout {...sharedProps} />
+      </DisplayRoot>
+    );
+  }
 
   // Idle showcase
-  return <theme.Idle {...sharedProps} />;
+  return (
+    <DisplayRoot theme={activeTheme} dark={dspSettings.darkMode}>
+      <theme.Idle {...sharedProps} />
+    </DisplayRoot>
+  );
 }
+
+/**
+ * Every screen is wrapped so tokens.css can scope the active palette
+ * (.dsp-theme-*) and display.css can scope display-only overrides
+ * (.dsp-root) without either leaking into the POS.
+ *
+ * `dark` comes from Settings → Customer display → Dark mode; the
+ * `dark:` variant (see tokens.css) matches this class.
+ */
+function DisplayRoot({
+  theme,
+  dark,
+  children,
+}: {
+  theme: string;
+  dark: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`dsp-root ${themeClass(theme)}${dark ? " dark" : ""} bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface`}
+    >
+      {children}
+    </div>
+  );
+}
+

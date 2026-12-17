@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Display (New Year) — Thank You Sale Complete — Alder &amp; Co. Market</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-gold': '#FACC15',
+        'brand-cyan': '#38BDF8',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#14532D',
+        'on-success-container': '#DCFCE7',
+        'light-primary': '#735C00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FACC15',
+        'light-on-primary-container': '#231B00',
+        'light-secondary': '#00668A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C4E7FF',
+        'light-on-secondary-container': '#00354A',
+        'light-tertiary': '#006876',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A0EFFF',
+        'light-on-tertiary-container': '#00363E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#131B2E',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D2D9F4',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FF',
+        'light-surface-container': '#EAEDFF',
+        'light-surface-container-high': '#E2E7FF',
+        'light-surface-container-highest': '#DAE2FD',
+        'light-on-surface': '#131B2E',
+        'light-surface-variant': '#EEE1C6',
+        'light-on-surface-variant': '#4D4632',
+        'light-outline': '#7F7660',
+        'light-outline-variant': '#D1C6AB',
+        'light-inverse-surface': '#283044',
+        'light-inverse-on-surface': '#EEF0FF',
+        'light-inverse-primary': '#EEC200',
+        'dark-primary': '#FFECB9',
+        'dark-on-primary': '#3C2F00',
+        'dark-primary-container': '#FACC15',
+        'dark-on-primary-container': '#231B00',
+        'dark-secondary': '#7BD0FF',
+        'dark-on-secondary': '#00354A',
+        'dark-secondary-container': '#004C69',
+        'dark-on-secondary-container': '#C4E7FF',
+        'dark-tertiary': '#C7F5FF',
+        'dark-on-tertiary': '#00363E',
+        'dark-tertiary-container': '#004E59',
+        'dark-on-tertiary-container': '#A0EFFF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1326',
+        'dark-on-background': '#DAE2FD',
+        'dark-surface': '#0B1326',
+        'dark-surface-dim': '#0B1326',
+        'dark-surface-bright': '#31394D',
+        'dark-surface-container-lowest': '#060E20',
+        'dark-surface-container-low': '#131B2E',
+        'dark-surface-container': '#171F33',
+        'dark-surface-container-high': '#222A3D',
+        'dark-surface-container-highest': '#2D3449',
+        'dark-on-surface': '#DAE2FD',
+        'dark-surface-variant': '#2D3449',
+        'dark-on-surface-variant': '#C7D2FE',
+        'dark-outline': '#9A9078',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#DAE2FD',
+        'dark-inverse-on-surface': '#283044',
+        'dark-inverse-primary': '#735C00',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Syne"', 'sans-serif'],
+        'headline': ['"Syne"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['46px', { lineHeight: '52px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md': ['34px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '700' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '140ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700&amp;family=Plus+Jakarta+Sans:wght@400;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .nye-mesh {
+      background-color: #0B1326;
+      background-image:
+        radial-gradient(circle at 50% 25%, rgba(250, 204, 21, 0.18) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(123, 208, 255, 0.14) 0%, transparent 45%);
+    }
+    .nye-glass {
+      background: rgba(23, 33, 62, 0.68);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 236, 185, 0.2);
+    }
+    @keyframes sparkleTwinkle { 0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.75; } 50% { transform: scale(1.22) rotate(18deg); opacity: 1; } }
+    .sparkle { animation: sparkleTwinkle 2.8s ease-in-out infinite; }
+    @keyframes nyeReveal { 0% { opacity: 0; transform: translateY(16px) scale(0.98); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+    .nye-reveal { animation: nyeReveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @media (prefers-reduced-motion: reduce) { .sparkle, .nye-reveal { animation: none; } }
+  </style>
+</head>
+<body class="nye-mesh text-light-on-surface dark:text-dark-on-surface antialiased">
+  <main class="min-h-[1024px] flex items-center justify-center p-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <article class="nye-glass rounded-lg p-gutter-xl w-full max-w-4xl flex flex-col gap-gutter-xl nye-reveal">
+      <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-11 h-11 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg class="sparkle" width="20" height="20" viewBox="0 0 22 22" fill="none"><path d="M11 2L13.2 8.8L20 11L13.2 13.2L11 20L8.8 13.2L2 11L8.8 8.8L11 2Z" fill="#0B1326"></path></svg>
+          </div>
+          <div>
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md">Alder &amp; Co. Market · 2027 Gala</h1>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Till #02 · Receipt #ACM-4812</span>
+          </div>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-md py-gutter-xs bg-success-container text-on-success-container rounded-full inline-flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined" aria-hidden="true">celebration</span>
+          <span>Payment Confirmed</span>
+        </span>
+      </header>
+
+      <div class="text-center flex flex-col items-center gap-gutter-sm py-gutter-md">
+        <h2 data-design-text-token="display-lg" class="font-display text-display-lg text-light-primary dark:text-dark-primary text-balance">Cheers to a bright 2027!</h2>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose">
+          Your order is packed and ready. Double loyalty points have been added to your account.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg pt-gutter-lg border-t border-light-outline-variant/30 dark:border-dark-outline-variant/30 items-center">
+        <div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant block">Amount Paid</span>
+          <span data-design-text-token="display-lg" class="font-mono text-display-lg text-light-primary dark:text-dark-primary tabular-nums">$54.86</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant block">7 units purchased</span>
+        </div>
+
+        <div class="p-gutter-lg bg-success-container text-on-success-container rounded-lg flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">New Year Savings</span>
+          <span data-design-text-token="display-md" class="font-mono text-display-md tabular-nums">$5.50</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md">+ 2× Loyalty Points</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-md">
+          <div>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg">Digital Receipt</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">WhatsApp +1 (555) 234-8910</p>
+          </div>
+          <div class="p-gutter-xs bg-light-surface-bright rounded shrink-0">
+            <svg width="96" height="96" viewBox="0 0 21 21" fill="none" role="img" aria-label="QR code for digital receipt #ACM-4812">
+              <rect width="21" height="21" fill="#FFFFFF"></rect>
+              <rect x="1" y="1" width="7" height="7" fill="#0B1326"></rect><rect x="2" y="2" width="5" height="5" fill="#FFFFFF"></rect><rect x="3" y="3" width="3" height="3" fill="#00668A"></rect>
+              <rect x="13" y="1" width="7" height="7" fill="#0B1326"></rect><rect x="14" y="2" width="5" height="5" fill="#FFFFFF"></rect><rect x="15" y="3" width="3" height="3" fill="#00668A"></rect>
+              <rect x="1" y="13" width="7" height="7" fill="#0B1326"></rect><rect x="2" y="14" width="5" height="5" fill="#FFFFFF"></rect><rect x="3" y="15" width="3" height="3" fill="#00668A"></rect>
+              <rect x="9" y="9" width="3" height="3" fill="#FACC15"></rect><rect x="9" y="1" width="2" height="3" fill="#0B1326"></rect><rect x="13" y="13" width="5" height="5" fill="#0B1326"></rect>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </article>
+  </main>
+
+
+</body></html>

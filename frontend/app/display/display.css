@@ -1,26 +1,61 @@
 /* ============================================================
    Customer display — base styles for the Stitch template system.
-   All old dsp-* variable blocks are replaced.
-   Tailwind utility classes on each theme component supply tokens.
-   This file only owns: font aliases, ticker animation, Material
-   icon load, per-theme custom CSS utilities (nb-box etc.), and
-   any animation keyframes the themes need.
+
+   Colour / spacing / type tokens do NOT live here: they are in
+   display/tokens.css (generated from the reference HTML) and are
+   imported by app/globals.css, because only CSS that reaches
+   Tailwind's own entry can emit utilities.
+
+   This file owns the things Tailwind cannot express:
+     · font aliases (scoped so the POS keeps its own monospace)
+     · the radius scale the reference configures (rounded = 8px)
+     · the scrolling ticker
+     · Material Symbols loading
+     · per-theme custom CSS lifted straight from each reference
+       screen's <style> block (neubrutalism borders, neumorphism
+       shadows, Black Friday spotlight, New Year mesh, …)
    ============================================================ */
 
-/* ── Font family aliases ─────────────────────────────────── */
-.font-display, .font-headline {
-  font-family: var(--font-syne, 'Syne', sans-serif);
+/* ── Root scoping ────────────────────────────────────────────
+   page.tsx wraps every screen in .dsp-root .dsp-theme-<id>, so
+   display-only overrides below can never leak into the POS.
+   ─────────────────────────────────────────────────────────── */
+
+/* ── Font family aliases ─────────────────────────────────────
+   font-mono is deliberately re-scoped: the app-wide .font-mono
+   points at Geist Mono and must stay that way outside the display.
+   ─────────────────────────────────────────────────────────── */
+.dsp-root .font-display,
+.dsp-root .font-headline {
+  font-family: var(--font-syne, "Syne", sans-serif);
 }
-.font-title, .font-body, .font-label {
-  font-family: var(--font-poppins, 'Poppins', sans-serif);
+.dsp-root .font-title,
+.dsp-root .font-body,
+.dsp-root .font-label {
+  font-family: var(--font-poppins, "Poppins", sans-serif);
 }
-.font-mono {
-  font-family: var(--font-space-mono, 'Space Mono', monospace);
+.dsp-root .font-mono {
+  font-family: var(--font-space-mono, "Space Mono", monospace);
 }
+
+/* ── Radius scale (reference borderRadius: sm 4 / DEFAULT 8 /
+   md 12 / lg 16) — Tailwind's own defaults are 4/6/8. ─────── */
+.dsp-root .rounded     { border-radius: 8px; }
+.dsp-root .rounded-sm  { border-radius: 4px; }
+.dsp-root .rounded-md  { border-radius: 12px; }
+.dsp-root .rounded-lg  { border-radius: 16px; }
+.dsp-root .rounded-xl  { border-radius: 12px; }
+.dsp-root .rounded-r {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+/* Reference uses max-w-screen-2xl, dropped in Tailwind v4. */
+.max-w-screen-2xl { max-width: 1536px; }
 
 /* ── Material Symbols (icons used in components) ───────────── */
 .material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
+  font-family: "Material Symbols Outlined";
   font-weight: normal;
   font-style: normal;
   display: inline-block;
@@ -33,7 +68,10 @@
   vertical-align: middle;
 }
 
-/* ── Scrolling ticker ───────────────────────────────────────── */
+/* ── Scrolling ticker ────────────────────────────────────────
+   Shared by every theme; the duration comes from Settings →
+   Customer display → Ticker speed (default 24s, the reference).
+   ─────────────────────────────────────────────────────────── */
 @keyframes tickerRtl {
   0%   { transform: translateX(0); }
   100% { transform: translateX(-50%); }
@@ -52,201 +90,224 @@
   .ticker-track { animation: none; }
 }
 
-/* ── Material Design 3 surface / colour tokens ──────────────
-   Applied as Tailwind utility classes on each theme component.
-   Named exactly as used in the Stitch HTML files so copy-paste
-   from the reference is friction-free.
+/* ── width: max-content helper ─────────────────────────────── */
+.width-max-content { width: max-content; }
+
+/* ── Reference transition durations ──────────────────────────
+   Tailwind only generates duration-* from bare numbers, so these
+   two are hand-written and scoped: .dsp-root .duration-* has to
+   out-specify .transition-colors, which sets transition-duration
+   through var(--tw-duration, …).
    ─────────────────────────────────────────────────────────── */
+.dsp-root .duration-state-change {
+  --tw-duration: 120ms;
+  transition-duration: 120ms;
+}
+.dsp-root .duration-surface-enter {
+  --tw-duration: 220ms;
+  transition-duration: 220ms;
+}
+.dsp-root .duration-surface-exit {
+  --tw-duration: 150ms;
+  transition-duration: 150ms;
+}
 
-/* Light surface scale */
-.bg-light-surface                    { background-color: #F9F7FB; }
-.bg-light-surface-dim                { background-color: #E1D7E2; }
-.bg-light-surface-container-lowest  { background-color: #FFFFFF; }
-.bg-light-surface-container-low     { background-color: #FBF0FC; }
-.bg-light-surface-container         { background-color: #F5EBF6; }
-.bg-light-surface-container-high    { background-color: #EFE5F1; }
-.bg-light-surface-container-highest { background-color: #E9DFEB; }
+/* ── Phone pulse (M-Pesa "check your phone" cue) ───────────── */
+@keyframes phonePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.08); opacity: 0.85; }
+}
+.phone-pulse { animation: phonePulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .phone-pulse { animation: none; }
+}
 
-/* Light primary */
-.bg-light-primary           { background-color: #500088; }
-.bg-light-primary-container { background-color: #6B21A8; }
-.text-light-primary         { color: #500088; }
-.text-light-on-primary      { color: #FFFFFF; }
-.text-light-on-primary-container { color: #F1DBFF; }
-.border-light-primary       { border-color: #500088; }
-.ring-light-primary         { --tw-ring-color: #500088; }
+/* ============================================================
+   Per-theme custom CSS — lifted from the reference <style>
+   blocks (tools/…, see docs/CUSTOMER_DISPLAY.md). Do not
+   "improve" these: the values are the design.
+   ============================================================ */
 
-/* Light secondary */
-.bg-light-secondary-container       { background-color: #FFDBCE; }
-.text-light-on-secondary-container  { color: #5A1C00; }
-.border-light-secondary-container   { border-color: #FFDBCE; }
+/* ── Black Friday ──────────────────────────────────────────── */
+@keyframes bfTicker {
+  0%   { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.bf-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: bfTicker 18s linear infinite;
+}
+.bf-ticker-wrap:hover .bf-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes bfReveal {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.bf-reveal {
+  animation: bfReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bf-delay-1 { animation-delay: 0.08s; }
+.bf-delay-2 { animation-delay: 0.16s; }
+.bf-spotlight-glow {
+  background: radial-gradient(circle at 50% 35%, rgba(220, 38, 38, 0.22) 0%, rgba(19, 19, 22, 0.96) 72%);
+}
+.bf-row {
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bf-row:hover { transform: translateX(4px); }
+/* Idle hero photo zoom + cross-fade between showcase items. */
+@keyframes bfKenBurns {
+  0%   { transform: scale(1); }
+  100% { transform: scale(1.06); }
+}
+.bf-ken-burns { animation: bfKenBurns 7s ease-out infinite alternate; }
+.bf-fade-swap {
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bf-fade-out { opacity: 0; transform: translateY(10px); }
+/* Thank-you screen: full-bleed red glow behind the receipt. */
+.bf-glow-bg {
+  background: radial-gradient(circle at 50% 25%, rgba(220, 38, 38, 0.2) 0%, rgba(19, 19, 22, 1) 68%);
+}
+/* M-Pesa screen: step cards + countdown arc. */
+.bf-step { transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.bf-ring-progress { transition: stroke-dashoffset 0.9s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .bf-ticker-track, .bf-reveal, .bf-ken-burns { animation: none; }
+  .bf-row, .bf-fade-swap, .bf-step, .bf-ring-progress { transition: none; }
+}
 
-/* Light surface text */
-.text-light-on-surface         { color: #1F1A22; }
-.text-light-on-surface-variant { color: #4C4452; }
+/* ── Christmas ─────────────────────────────────────────────── */
+@keyframes xmasTicker {
+  0%   { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.xmas-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: xmasTicker 26s linear infinite;
+}
+@keyframes snowfall {
+  0%   { transform: translateY(-12px) rotate(0deg); opacity: 0; }
+  20%  { opacity: 0.75; }
+  80%  { opacity: 0.75; }
+  100% { transform: translateY(42px) rotate(90deg); opacity: 0; }
+}
+.snowflake { animation: snowfall 5s ease-in-out infinite; }
+.snowflake-delay { animation: snowfall 6.2s ease-in-out 2s infinite; }
+@keyframes xmasReveal {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.xmas-reveal { animation: xmasReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.xmas-delay-1 { animation-delay: 0.1s; }
+.xmas-card {
+  box-shadow: 0 20px 50px -12px rgba(0, 76, 34, 0.12);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.xmas-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 24px 56px -12px rgba(0, 76, 34, 0.18);
+}
+/* Checkout / M-Pesa cross-fade, step cards and countdown arc. */
+.xmas-fade {
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.xmas-fade-out { opacity: 0; transform: translateY(8px); }
+.xmas-step { transition: all 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.xmas-ring { transition: stroke-dashoffset 0.9s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .xmas-ticker-track, .snowflake, .snowflake-delay, .xmas-reveal { animation: none; }
+  .xmas-card, .xmas-fade, .xmas-step, .xmas-ring { transition: none; }
+}
 
-/* Light outline */
-.border-light-outline-variant  { border-color: #CFC2D4; }
-.divide-light-outline-variant  > * + * { border-color: #CFC2D4; }
+/* ── Glass (horizontal product marquee) ────────────────────── */
+@keyframes scrollRtl {
+  0%   { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.rtl-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: scrollRtl 28s linear infinite;
+}
+.rtl-marquee-wrap:hover .rtl-marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rtl-marquee-track { animation: none; }
+}
 
-/* Light surface-bright (glass borders) */
-.border-light-surface-bright   { border-color: #FFFFFF; }
-
-/* Success tokens (shared) */
-.bg-success                { background-color: #15803D; }
-.bg-success-container      { background-color: #DCFCE7; }
-.text-success              { color: #15803D; }
-.text-on-success-container { color: #14532D; }
-
-/* Dark surface scale (Black Friday + NYE) */
-.bg-dark-surface                    { background-color: #161219; }
-.bg-dark-surface-container          { background-color: #231E26; }
-.bg-dark-surface-container-high     { background-color: #2D2831; }
-.bg-dark-surface-container-highest  { background-color: #38333C; }
-.text-dark-on-surface               { color: #E9DFEB; }
-.text-dark-on-surface-variant       { color: #CFC2D4; }
-
-/* Dark primary */
-.bg-dark-primary-container { background-color: #6B21A8; }
-.text-dark-primary         { color: #DFB7FF; }
-.text-dark-on-primary      { color: #4A007F; }
-
-/* Dark secondary */
-.bg-dark-secondary-container      { background-color: #A73A00; }
-.text-dark-on-secondary-container { color: #FFDBCE; }
-.text-dark-secondary              { color: #FFB599; }
-
-/* Dark outline */
-.border-dark-outline-variant { border-color: #4C4452; }
-
-/* ── Font size tokens (Stitch scale) ────────────────────────── */
-.text-display-lg   { font-size: 48px; line-height: 54px; letter-spacing: -1px;   font-weight: 700; }
-.text-display-md   { font-size: 36px; line-height: 42px; letter-spacing: -.5px;  font-weight: 700; }
-.text-headline-lg  { font-size: 28px; line-height: 34px; letter-spacing: -.25px; font-weight: 700; }
-.text-headline-md  { font-size: 22px; line-height: 28px;                          font-weight: 700; }
-.text-title-lg     { font-size: 18px; line-height: 24px;                          font-weight: 600; }
-.text-title-md     { font-size: 16px; line-height: 22px;                          font-weight: 600; }
-.text-body-lg      { font-size: 16px; line-height: 24px;                          font-weight: 400; }
-.text-body-md      { font-size: 14px; line-height: 20px;                          font-weight: 400; }
-.text-label-lg     { font-size: 14px; line-height: 20px; letter-spacing: .25px;  font-weight: 600; }
-.text-label-sm     { font-size: 12px; line-height: 16px; letter-spacing: .5px;   font-weight: 600; }
-.text-mono-lg      { font-size: 24px; line-height: 30px; letter-spacing: -.5px;  font-weight: 700; }
-.text-mono-md      { font-size: 16px; line-height: 22px;                          font-weight: 700; }
-.text-mono-sm      { font-size: 13px; line-height: 18px;                          font-weight: 400; }
-
-/* ── Spacing tokens ─────────────────────────────────────────── */
-.gap-gutter-xs { gap: 4px; }
-.gap-gutter-sm { gap: 8px; }
-.gap-gutter-md { gap: 16px; }
-.gap-gutter-lg { gap: 24px; }
-.gap-gutter-xl { gap: 32px; }
-.p-gutter-xs   { padding: 4px; }
-.p-gutter-sm   { padding: 8px; }
-.p-gutter-md   { padding: 16px; }
-.p-gutter-lg   { padding: 24px; }
-.p-gutter-xl   { padding: 32px; }
-.px-gutter-md  { padding-left: 16px; padding-right: 16px; }
-.px-gutter-lg  { padding-left: 24px; padding-right: 24px; }
-.px-gutter-xl  { padding-left: 32px; padding-right: 32px; }
-.py-gutter-sm  { padding-top: 8px;  padding-bottom: 8px; }
-.py-gutter-md  { padding-top: 16px; padding-bottom: 16px; }
-
-/* ── Neubrutalism utilities ─────────────────────────────────── */
+/* ── Neubrutalism ──────────────────────────────────────────── */
 .nb-box {
-  border: 2px solid #0D0D0D;
-  box-shadow: 6px 6px 0 #0D0D0D;
-  border-radius: 0;
+  border: 3px solid #0d0d0d;
+  box-shadow: 6px 6px 0 #0d0d0d;
 }
 .nb-box-sm {
-  border: 2px solid #0D0D0D;
-  box-shadow: 3px 3px 0 #0D0D0D;
-  border-radius: 0;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
 }
 
-/* ── Neumorphism utilities ──────────────────────────────────── */
-/* Surface base for neumorphism: #EAECE5 */
+/* ── Neumorphism ───────────────────────────────────────────── */
 .neu-raised {
   box-shadow: 8px 8px 18px #c8cbc1, -8px -8px 18px #ffffff;
-  border: none;
 }
 .neu-raised-sm {
   box-shadow: 4px 4px 10px #c8cbc1, -4px -4px 10px #ffffff;
-  border: none;
 }
 .neu-inset {
   box-shadow: inset 5px 5px 12px #c8cbc1, inset -5px -5px 12px #ffffff;
-  border: none;
 }
 
-/* ── New Year glass utilities ───────────────────────────────── */
+/* ── New Year ──────────────────────────────────────────────── */
 .nye-mesh {
-  background:
-    radial-gradient(ellipse 60% 40% at 25% 20%, rgba(250,204,21,0.25) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 35% at 75% 70%, rgba(103,232,249,0.20) 0%, transparent 55%),
-    #0B1326;
+  background-color: #0b1326;
+  background-image:
+    radial-gradient(circle at 18% 20%, rgba(250, 204, 21, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 85% 75%, rgba(123, 208, 255, 0.14) 0%, transparent 48%);
 }
 .nye-glass {
-  background: rgba(11, 19, 38, 0.68);
+  background: rgba(23, 33, 62, 0.68);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(255, 236, 185, 0.18);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-/* ── Black Friday reveal animations ────────────────────────── */
-@keyframes bfReveal {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
+@keyframes nyeTicker {
+  0%   { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
 }
-.bf-reveal { animation: bfReveal 0.4s ease-out both; }
-.bf-delay-1 { animation-delay: 0.1s; }
-.bf-delay-2 { animation-delay: 0.2s; }
-
-/* ── Christmas animations ───────────────────────────────────── */
-@keyframes snowfall {
-  0%   { opacity: 0;   transform: translateY(0)   rotate(0deg); }
-  10%  { opacity: 0.7; }
-  90%  { opacity: 0.7; }
-  100% { opacity: 0;   transform: translateY(36px) rotate(180deg); }
+.nye-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: nyeTicker 24s linear infinite;
 }
-.snowflake {
-  display: inline-block;
-  animation: snowfall 5s ease-in-out infinite;
+@keyframes sparkleTwinkle {
+  0%, 100% { transform: scale(1) rotate(0deg);     opacity: 0.75; }
+  50%      { transform: scale(1.22) rotate(18deg); opacity: 1; }
 }
-@keyframes xmasFade {
-  0%, 100% { opacity: 1; }
-  45%, 55% { opacity: 0; }
+.sparkle { animation: sparkleTwinkle 2.8s ease-in-out infinite; }
+@keyframes nyeReveal {
+  0%   { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-.xmas-fade { animation: xmasFade 6s ease-in-out infinite; }
-
-/* ── New Year sparkle ───────────────────────────────────────── */
-@keyframes sparkle {
-  0%, 100% { transform: scale(1) rotate(0deg);     opacity: 1; }
-  50%       { transform: scale(1.22) rotate(18deg); opacity: 0.85; }
+.nye-reveal { animation: nyeReveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.nye-delay-1 { animation-delay: 0.1s; }
+/* Checkout cross-fade + M-Pesa countdown arc. */
+.nye-fade {
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.sparkle { animation: sparkle 2.8s ease-in-out infinite; }
-
-/* ── width: max-content helper (ticker track) ──────────────── */
-.width-max-content { width: max-content; }
-
-/* ── Black Friday Ken Burns photo zoom ─────────────────────── */
-@keyframes kenBurns {
-  0%   { transform: scale(1)    translate(0, 0); }
-  100% { transform: scale(1.12) translate(-1.5%, -1%); }
-}
-.ken-burns {
-  animation: kenBurns 7s ease-in-out infinite alternate;
-}
+.nye-fade-out { opacity: 0; transform: scale(0.98); }
+.nye-ring { transition: stroke-dashoffset 0.9s linear; }
 @media (prefers-reduced-motion: reduce) {
-  .ken-burns { animation: none; }
+  .nye-ticker-track, .sparkle, .nye-reveal { animation: none; }
+  .nye-glass, .nye-fade, .nye-ring { transition: none; }
 }
-
-/* ── New Year fade transition for product copy ──────────────── */
-@keyframes nyeFade {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.4; transform: scale(0.98); }
-}
-.nye-fade { animation: nyeFade 6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .nye-fade, .sparkle, .snowflake, .xmas-fade { animation: none; }
-}
-
