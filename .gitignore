@@ -6,3 +6,7 @@
 /dist/
 /packaging/dist/
 /backups/
+
+# Stitch design source zip/folder (the screens are ported into the app; never commit it)
+stitch_pos_customer_facing_display_system
+stitch_pos_customer_facing_display_system.zip
