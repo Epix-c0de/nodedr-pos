@@ -53,10 +53,48 @@ router.post('/:id/reminder', requirePerm('customers'), async (req, res) => {
   const [customer, shop] = await Promise.all([prisma.customer.findUnique({ where: { id } }), getSettings()]);
   if (!customer || !shop) return res.status(404).json({ error: 'Customer not found' });
   if (!(customer.totalDue >= 0.01)) return res.status(400).json({ error: 'This customer has no outstanding due' });
-  const text = `Hello ${customer.name}, this is a friendly reminder from ${shop.shopName}: your balance is ${shop.currencySymbol} ${customer.totalDue.toFixed(2)}. Kindly clear it when you can. Thank you.`;
+
+  // Build a list of payment methods the shop accepts so the customer
+  // knows exactly how to settle. Always include cash; add the others
+  // based on what the shop has configured.
+  const methods = ['cash'];
+  if (shop.mpesaConfigEnc) methods.push('M-Pesa');
+  if (shop.upiId) methods.push('UPI');
+  if (shop.terminalProvider && shop.terminalProvider !== 'none') methods.push('card');
+  if (shop.displayWhatsapp) methods.push(`WhatsApp ${shop.displayWhatsapp}`);
+
+  const methodList = methods.join(', ');
+  const sym = shop.currencySymbol || '';
+  const amount = `${sym} ${customer.totalDue.toFixed(2)}`;
+  const text =
+    `Hello ${customer.name}, this is a friendly reminder from ${shop.shopName}.\n\n` +
+    `Your outstanding balance is *${amount}*.\n\n` +
+    `You can settle via: ${methodList}.\n\n` +
+    `Thank you for shopping with us!`;
+
   const phone = withCountryPrefix(shop, customer.phone.replace(/\D/g, ''));
   await prisma.customer.update({ where: { id }, data: { lastRemindedAt: new Date() } });
   res.json({ text, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(text)}` });
+});
+
+// GET /api/customers/search?q=...&limit=8 — fast POS inline search.
+// Returns only the fields needed by the checkout dropdown: id, name, phone,
+// totalDue, creditLimit, priceLevel. Avoids the 500-row cap of GET /.
+router.get('/search', async (req, res) => {
+  const q = (req.query.q || '').toString().trim();
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+  if (q.length < 2) return res.json([]);
+  const or = [{ name: { contains: q } }, { phone: { contains: q } }];
+  const { candidates } = await canonicalPhone(q);
+  const expanded = candidates.find((c) => c !== q);
+  if (expanded) or.push({ phone: { contains: expanded } });
+  const customers = await prisma.customer.findMany({
+    where: { OR: or },
+    orderBy: { totalDue: 'desc' }, // customers with debt first — most useful in POS
+    take: limit,
+    select: { id: true, name: true, phone: true, totalDue: true, creditLimit: true, creditBalance: true, priceLevel: true, loyaltyPoints: true },
+  });
+  res.json(customers);
 });
 
 // GET /api/customers?q=search

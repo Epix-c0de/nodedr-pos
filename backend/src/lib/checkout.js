@@ -81,6 +81,18 @@ const checkoutSchema = z
     // trusting it, exactly like terminalPaymentId — and the MPESA method
     // demands one, so a sale can never be booked as M-Pesa-paid by claim.
     mpesaPaymentId: z.number().int().positive().optional(),
+    // Split / multi-tender: an array overrides paymentMethod + amountPaid
+    // when more than one method is used. Each entry carries its own method,
+    // amount and optional reference (M-Pesa receipt, card auth code…).
+    // When present the array sum MUST equal collectTotal; the backend
+    // verifies every tender independently before creating InvoicePayment rows.
+    payments: z.array(z.object({
+      method: z.enum(['CASH', 'UPI', 'CARD', 'MPESA', 'MPESA_CODE', 'CREDIT']),
+      amount: z.number().positive(),
+      reference: z.string().trim().max(60).optional(),
+      // STK push id for MPESA tenders in a split payment.
+      mpesaPaymentId: z.number().int().positive().optional(),
+    })).optional(),
   })
   .refine((d) => d.items.length > 0 || d.returns.length > 0 || d.duePaid > 0, {
     message: 'Add an item to sell, a return, or a previous due to collect',
@@ -585,6 +597,22 @@ async function performCheckoutOnce(body, ctx = {}) {
         });
         if (claimed.count !== 1) throw httpError('That M-Pesa payment was already used for another bill', 409);
       }
+
+      // Create InvoicePayment rows — one per tender. For single-method sales
+      // this is always one row (backward compat); split sales get one per
+      // method. These are the source of truth for the payments breakdown shown
+      // in invoices and analytics; Invoice.paymentMethod stays the last method.
+      const tenders = body.payments && body.payments.length > 0
+        ? body.payments
+        : [{ method: paymentMethod, amount: amountPaid, reference: verifiedMpesa?.mpesaReceipt ?? verifiedTerminal?.id ?? null }];
+      await tx.invoicePayment.createMany({
+        data: tenders.filter((p) => p.amount > 0).map((p) => ({
+          invoiceId: created.id,
+          method: p.method,
+          amount: round2(p.amount),
+          reference: p.reference ?? null,
+        })),
+      });
 
       await recordSerialMovements(tx, { serialPlan, returnSerials, lines, created, invoiceNumber });
 

@@ -22,6 +22,7 @@ model User {
   // Embedded in session tokens; bumping it signs the user out everywhere.
   tokenVersion Int @default(0)
   createdAt DateTime @default(now())
+  heldSales HeldSale[]
 }
 
 model ShopSettings {
@@ -35,8 +36,31 @@ model ShopSettings {
   // Standing display template id (see DISPLAY_TEMPLATES / lib/displayThemes.js);
   // null = the classic green. A live banner's theme overrides it.
   displayTheme   String?
-  // Carousel style for the idle-screen product showcase (slide, fade, coverflow, wall).
+  // Carousel style for the idle-screen product showcase (slide, fade, coverflow, wall, promo).
   displayCarousel String? @default("slide")
+  // ── Display settings v2 (Stitch template system) ──────────────────────────
+  // Short tagline shown under the shop name on the customer screen.
+  displayTagline          String?
+  // Dark-mode palette (Black Friday + New Year themes only).
+  displayDarkMode         Boolean  @default(false)
+  // "Till #01" label in the status badge on the customer screen.
+  displayTillNumber       String?
+  // JSON string[] — messages for the scrolling ticker strip.
+  displayTickerMessages   String?
+  // Ticker scroll speed: "slow" | "normal" | "fast"
+  displayTickerSpeed      String   @default("normal")
+  // Whether the ticker pauses when hovered.
+  displayTickerPause      Boolean  @default(true)
+  // "showcase" = same products as idle | "pinned" = specific products.
+  displayMpesaCarouselMode String  @default("showcase")
+  // JSON number[] — product ids pinned to the M-Pesa waiting carousel.
+  displayMpesaProducts    String?
+  // Heading text for the M-Pesa "while you wait" carousel.
+  displayMpesaHeading     String?
+  // Custom thank-you message on the sale-complete screen.
+  displayThankYouMessage  String?
+  // Auto-switch to seasonal theme (Christmas / New Year / Black Friday) by date.
+  displaySeasonalAuto     Boolean  @default(true)
   shopName       String
   legalName      String?
   address1       String
@@ -315,6 +339,7 @@ model Invoice {
   customer       Customer?     @relation(fields: [customerId], references: [id])
   items          InvoiceItem[]
   returns        Return[]
+  payments       InvoicePayment[]
 
   @@unique([apiKeyId, externalRef])
   @@index([shiftId])
@@ -727,6 +752,34 @@ model Expense {
   createdAt DateTime @default(now())
 
   @@index([date])
+}
+
+// One payment tender on a bill. A split payment creates one row per method.
+// Invoice.paymentMethod keeps the last (or only) method for backward compat.
+model InvoicePayment {
+  id         Int      @id @default(autoincrement())
+  invoiceId  Int
+  method     String   // CASH | MPESA | CARD | UPI | CREDIT | MPESA_CODE
+  amount     Float
+  reference  String?  // mpesaReceipt, mpesaCode, cardAuthCode, etc.
+  createdAt  DateTime @default(now())
+  invoice    Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// A parked cart — cashier hits "Hold", serves another customer, then resumes.
+// Cart is JSON: { lines, customerName, customerPhone, customerId, notes }.
+model HeldSale {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  cart      String   // JSON blob
+  holdName  String?  // optional label: "table 3", "lady in red"
+  createdAt DateTime @default(now())
+  expiresAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // A timed message on the customer display ("Happy hour 5-7pm"), optionally with

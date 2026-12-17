@@ -1,10 +1,10 @@
 "use client";
 
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Minus, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX } from "lucide-react";
+import { Camera, MessageCircle, Minus, PauseCircle, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -32,11 +32,16 @@ import { CustomerDisplayLink } from "@/components/pos/CustomerDisplayLink";
 import { TerminalCharge } from "@/components/pos/TerminalCharge";
 import { MpesaPrompt } from "@/components/pos/MpesaPrompt";
 import { ShareActions } from "@/components/pos/ShareActions";
+import { PhoneField, normaliseForApi } from "@/components/pos/PhoneField";
+import { PaymentBuilder, type PaymentLine, remaining, cashChange } from "@/components/pos/PaymentBuilder";
+import { HeldBillsModal } from "@/components/pos/HeldBillsModal";
+import { CustomerSearchDropdown, type CustomerHit } from "@/components/pos/CustomerSearchDropdown";
 import { paymentMethodKey } from "@/lib/enumLabels";
 import { supportsUpi, supportsMpesa, usesKenyanInvoices, taxRateFor } from "@/lib/region";
 import type { CartItem, Customer, Invoice, PaymentMethod, Product } from "@/lib/types";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { settleBill } from "@/lib/settle";
+import { usePosShortcuts } from "@/hooks/usePosShortcuts";
 import { queryKeys } from "@/lib/queryKeys";
 
 const FRACTIONAL_UNITS = ["KGS", "GMS", "LTR", "MLT", "MTR", "CMS", "SQM", "CBM"];
@@ -87,6 +92,19 @@ export default function PosPage() {
   const [payCurrency, setPayCurrency] = useState("");
   const [terminalPaid, setTerminalPaid] = useState<{ id: string; amount: number } | null>(null);
   const [scaleBusy, setScaleBusy] = useState<number | null>(null);
+
+  // Split payment lines (Phase 2). When non-empty these replace the single
+  // paymentMethod + amountPaid fields for the invoice POST.
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([]);
+  // Hold & resume (Phase 3).
+  const [heldBillsOpen, setHeldBillsOpen] = useState(false);
+
+  // Phase 5: focus refs for keyboard shortcuts.
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Phase 6: WhatsApp receipt toast — shown for 10 s after a sale with a phone.
+  const [waToast, setWaToast] = useState<{ invoiceId: number; phone: string } | null>(null);
+  const waTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data: fx } = useQuery({ queryKey: queryKeys.fx, queryFn: () => api.get<{ base: string; rates: Record<string, number> }>("/payments/fx"), staleTime: 60_000 });
   const fxCodes = Object.keys(fx?.rates ?? {});
   const fxRate = payCurrency && fx?.rates[payCurrency] ? fx.rates[payCurrency] : 0;
@@ -188,7 +206,7 @@ export default function PosPage() {
   );
 
   async function lookupCustomer(phoneOverride?: string) {
-    const phone = (phoneOverride ?? customerPhone).trim();
+    const phone = normaliseForApi(phoneOverride ?? customerPhone);
     if (!phone) return;
     try {
       const c = await api.get<Customer>(`/customers/phone/${encodeURIComponent(phone)}`);
@@ -236,12 +254,59 @@ export default function PosPage() {
     setPayCurrency("");
     setTerminalPaid(null);
     setMpesaPaid(null);
+    setPaymentLines([]);
   };
 
   // A bill is submittable if it sells something, returns something, or
   // collects a previous due — the last case lets a customer walk in only to
   // pay off their udhaar, with no purchase, straight from the register.
   const canFinalize = cart.length > 0 || returnLines.length > 0 || dueToClear > 0;
+
+  // ── Hold & resume ──────────────────────────────────────────────────────────
+  const holdSale = useMutation({
+    mutationFn: (holdName: string) =>
+      api.post("/held-sales", {
+        cart: JSON.stringify({
+          lines: cart,
+          customerName,
+          customerPhone,
+          customerId: customer?.id ?? null,
+        }),
+        holdName: holdName || undefined,
+      }),
+    onSuccess: () => {
+      show(t("pos.holdSaved"), "success");
+      // Clear the till so the cashier can serve the next customer.
+      setCart([]);
+      setCustomer(null);
+      setCustomerName("");
+      setCustomerPhone("");
+      setReturnLines([]);
+      setDiscountType(null);
+      setDiscountValue(0);
+      setPointsRedeemed(0);
+      setPaymentLines([]);
+    },
+    onError: () => show(t("pos.holdFailed"), "error"),
+  });
+
+  function handleHold() {
+    if (cart.length === 0) return;
+    const name = window.prompt(t("pos.holdName"), "") ?? "";
+    holdSale.mutate(name);
+  }
+
+  function handleRestore(parsed: { lines: CartItem[]; customerName?: string; customerPhone?: string; customerId?: number | null }) {
+    setCart(parsed.lines ?? []);
+    setCustomerName(parsed.customerName ?? "");
+    setCustomerPhone(parsed.customerPhone ?? "");
+    setCustomer(null);
+    setReturnLines([]);
+    setDiscountType(null);
+    setDiscountValue(0);
+    setPointsRedeemed(0);
+    setPaymentLines([]);
+  }
 
   // Which rails this region can take: UPI is India's NPCI rail, M-Pesa is
   // Safaricom's Kenyan one — each hidden (and refused server-side) elsewhere.
@@ -274,7 +339,7 @@ export default function PosPage() {
       const submitCheckout = (confirmPassword?: string) =>
         api.post<Invoice>("/invoices", {
           customerName,
-          customerPhone,
+          customerPhone: normaliseForApi(customerPhone),
           items: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity, ...(item.serials?.length ? { serials: item.serials } : {}) })),
           discountType,
           discountValue: Number(discountValue) || 0,
@@ -290,6 +355,7 @@ export default function PosPage() {
           returns: returnsPayload,
           refundMode,
           creditApplied: creditUse,
+          ...(paymentLines.length > 0 ? { payments: paymentLines.map((l) => ({ method: l.method, amount: l.amount, reference: l.reference, mpesaPaymentId: l.mpesaPaymentId })) } : {}),
           confirmPassword,
         });
 
@@ -311,6 +377,13 @@ export default function PosPage() {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.customers });
       setCompletedSale({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, totalAmount: invoice.totalAmount });
+      // Phase 6: show a WhatsApp receipt toast for 10 s when we have a phone.
+      const toastPhone = normaliseForApi(customerPhone);
+      if (toastPhone) {
+        if (waTimerRef.current) clearTimeout(waTimerRef.current);
+        setWaToast({ invoiceId: invoice.id, phone: toastPhone });
+        waTimerRef.current = setTimeout(() => setWaToast(null), 10_000);
+      }
       const paidCash = invoice.paymentMethod === "CASH";
       // Soundbox-style confirmation: chime for every sale, spoken for UPI/card.
       playPaymentConfirmation(`${money(invoice.totalAmount)}`, !paidCash);
@@ -356,6 +429,24 @@ export default function PosPage() {
     },
   });
 
+  // Phase 5: keyboard shortcuts.
+  usePosShortcuts({
+    focusSearch: () => searchInputRef.current?.focus(),
+    focusPhone:  () => {
+      // CustomerSearchDropdown renders a PhoneField whose <input> gets id="pos-customer-phone"
+      const el = document.getElementById("pos-customer-phone");
+      (el as HTMLInputElement | null)?.focus();
+    },
+    focusCash:  () => { const el = document.getElementById("pos-cash-amount"); (el as HTMLInputElement | null)?.focus(); },
+    openHeld:   () => setHeldBillsOpen(true),
+    pay:        () => { if (canFinalize && !isCheckingOut) finalizeSale(); },
+    escape:     () => {
+      setHeldBillsOpen(false);
+      setWaToast(null);
+      setManualQuery("");
+    },
+  });
+
   function setQuantity(productId: number, qty: number) {
     setCart((prev) =>
       prev
@@ -398,14 +489,15 @@ export default function PosPage() {
       tax: quote.taxAmount,
       vat: shop?.currencyCode === "KES",
       total: quote.total,
-      upiUri: paymentMethod === "UPI" && collectTotal > 0 ? upiUri : null,
       // M-Pesa: tell the customer to check their phone the moment the cashier
       // picks the method, and celebrate as soon as Safaricom's callback has
       // been confirmed by the server (mpesaPaymentId only exists then).
       mpesa: paymentMethod === "MPESA" && collectTotal > 0 ? (mpesaPaymentId ? "paid" : "waiting") : null,
       thankYou: cart.length === 0 && !!completedSale,
+      // Show change due on the customer screen the moment cash is entered.
+      changeDue: paymentMethod === "CASH" && changeDue > 0 ? changeDue : null,
     });
-  }, [cart, quote, priceOf, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, upiUri, mpesaPaymentId]);
+  }, [cart, quote, priceOf, shop?.shopName, shop?.currencyCode, sym, completedSale, paymentMethod, collectTotal, mpesaPaymentId]);
 
   const maxRedeemable = customer && shop?.loyaltyEnabled ? customer.loyaltyPoints : 0;
 
@@ -423,6 +515,23 @@ export default function PosPage() {
           <Button type="button" variant="secondary" onClick={() => setDisplayLinkOpen(true)}>
             <Monitor className="h-4 w-4" aria-hidden="true" />
             {t("pos.customerDisplay")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={cart.length === 0 || holdSale.isPending}
+            onClick={handleHold}
+            title={t("pos.hold")}
+          >
+            <PauseCircle className="h-4 w-4" aria-hidden="true" />
+            {t("pos.hold")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setHeldBillsOpen(true)}
+          >
+            {t("pos.heldBills")}
           </Button>
           <Button
             type="button"
@@ -447,6 +556,7 @@ export default function PosPage() {
       </div>
 
       {displayLinkOpen && <CustomerDisplayLink onClose={() => setDisplayLinkOpen(false)} />}
+      {heldBillsOpen && <HeldBillsModal onRestore={handleRestore} onClose={() => setHeldBillsOpen(false)} />}
       {cameraScannerOpen && (
         <CameraScannerModal
           onClose={() => setCameraScannerOpen(false)}
@@ -495,6 +605,44 @@ export default function PosPage() {
         </Card>
       )}
 
+      {/* Phase 6 — WhatsApp receipt toast. Floats bottom-left for 10 s after
+          a sale with a customer phone. Clicking opens WhatsApp directly;
+          clicking the × dismisses early. Only shown when there is a phone. */}
+      {waToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-6 z-50 flex items-center gap-3 rounded-2xl border border-success/30 bg-success/90 px-4 py-3 shadow-2xl backdrop-blur-md"
+        >
+          <MessageCircle className="h-5 w-5 shrink-0 text-white" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white">{t("share.whatsappToast")}</p>
+            <p className="text-xs text-white/70">{t("share.whatsappToastHint")}</p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const r = await api.get<{ whatsappUrl: string }>(`/payments/share/${waToast.invoiceId}?phone=${encodeURIComponent(waToast.phone)}`);
+                window.open(r.whatsappUrl, "_blank", "noopener,noreferrer");
+              } catch { /* silent — cashier can use the ShareActions button in the sale card */ }
+              setWaToast(null);
+            }}
+            className="ml-1 rounded-lg bg-white/20 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/30"
+          >
+            {t("share.whatsapp")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaToast(null)}
+            aria-label={t("pos.dismiss")}
+            className="text-white/60 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
           <h2 className="mb-4 text-base font-semibold text-foreground">{t("pos.cart")}</h2>
@@ -506,6 +654,7 @@ export default function PosPage() {
             <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
               <Search className="h-4 w-4 shrink-0 text-foreground/40" aria-hidden="true" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={manualQuery}
                 onChange={(e) => setManualQuery(e.target.value)}
@@ -676,23 +825,27 @@ export default function PosPage() {
         <div className="flex flex-col gap-4">
           <Card className="flex flex-col gap-3 p-5">
             <h2 className="text-base font-semibold text-foreground">{t("pos.customer")}</h2>
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Field
-                  label={t("pos.phone")}
-                  value={customerPhone}
-                  onChange={(e) => {
-                    setCustomerPhone(e.target.value);
-                    setCustomer(null);
-                    setPointsRedeemed(0);
-                  }}
-                  placeholder={t("pos.phonePlaceholder")}
-                />
-              </div>
-              <Button type="button" variant="secondary" onClick={() => lookupCustomer()} aria-label={t("pos.findCustomer")}>
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
+            <CustomerSearchDropdown
+              shop={shop}
+              value={customerPhone}
+              showBadge={isKes}
+              onChange={(v) => {
+                setCustomerPhone(v);
+                setCustomer(null);
+                setPointsRedeemed(0);
+              }}
+              onBlurLookup={() => lookupCustomer()}
+              onSelect={(hit: CustomerHit) => {
+                setCustomerPhone(hit.phone);
+                setCustomerName(hit.name);
+                setCustomer(hit as unknown as Customer);
+                setPointsRedeemed(0);
+                // Pre-fill the due field with the full balance so the cashier
+                // just confirms instead of typing it.
+                if (hit.totalDue >= 0.01) setDuePaid(String(hit.totalDue));
+                show(t("pos.pointsToast", { name: hit.name, points: hit.loyaltyPoints }), "success");
+              }}
+            />
             <Field
               label={t("pos.nameOptional")}
               value={customerName}
@@ -824,7 +977,7 @@ export default function PosPage() {
             </div>
             {paymentMethod === "UPI" && shop?.upiId && collectTotal > 0 && <UpiQr amount={collectTotal} onUri={setUpiUri} />}
             {paymentMethod === "MPESA" && collectTotal > 0 && (
-              <MpesaPrompt amount={collectTotal} phone={customerPhone} paid={mpesaPaid} onPaid={setMpesaPaid} />
+              <MpesaPrompt amount={collectTotal} phone={normaliseForApi(customerPhone)} paid={mpesaPaid} onPaid={setMpesaPaid} />
             )}
             {paymentMethod === "CARD" && shop?.terminalProvider && shop.terminalProvider !== "none" && collectTotal > 0 && (
               <TerminalCharge amount={collectTotal} reference="POS" paid={terminalPaid} onPaid={setTerminalPaid} />
@@ -850,6 +1003,7 @@ export default function PosPage() {
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <Field
+                    id="pos-cash-amount"
                     label={payCurrency && fxRate ? t("pos.amountReceivedCurrency", { currency: payCurrency }) : t("pos.amountReceived")}
                     type="number"
                     min={0}
@@ -868,6 +1022,22 @@ export default function PosPage() {
                   {t("pos.paidInFull")}
                 </Button>
               </div>
+            )}
+
+            {/* Split payment builder — shown when the shop supports M-Pesa
+                (KES) so cashiers can take part cash + part M-Pesa. The quick-
+                cash buttons and M-Pesa code entry live here too. */}
+            {isKes && collectTotal > 0 && (
+              <PaymentBuilder
+                total={collectTotal}
+                isKes={isKes}
+                isUpi={supportsUpi(shop)}
+                isCard={!!(shop?.terminalProvider && shop.terminalProvider !== "none")}
+                phone={normaliseForApi(customerPhone)}
+                symbol={sym}
+                lines={paymentLines}
+                onChange={setPaymentLines}
+              />
             )}
           </Card>
 
@@ -921,13 +1091,28 @@ export default function PosPage() {
                   : t("pos.shortNoCustomer", { amount: money(shortNow) })}
               </p>
             )}
+            {shortNow > 0 && !customerPhone.trim() && (
+              <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+                {t("pos.phoneRequiredForCredit")}
+              </p>
+            )}
             {shop?.loyaltyEnabled && customer && quote.pointsEarned > 0 && (
               <p className="text-xs text-foreground/50">{t("pos.earnsPoints", { count: quote.pointsEarned })}</p>
             )}
             <Button
               onClick={finalizeSale}
-              disabled={!canFinalize || isCheckingOut || (paymentMethod === "MPESA" && !mpesaPaymentId)}
-              className="mt-2 w-full"
+              disabled={
+                !canFinalize ||
+                isCheckingOut ||
+                (paymentMethod === "MPESA" && !mpesaPaymentId) ||
+                // Split payment: all tenders must cover the total and any
+                // MPESA STK lines must be confirmed before finalising.
+                (paymentLines.length > 0 && (
+                  remaining(collectTotal, paymentLines) > 0.005 ||
+                  paymentLines.some((l) => l.method === "MPESA" && !l._mpesaPaid)
+                ))
+              }
+              className="mt-2 w-full min-h-[56px] text-base"
             >
               {isCheckingOut
                 ? t("pos.processing")

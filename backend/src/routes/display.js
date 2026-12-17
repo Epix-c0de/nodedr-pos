@@ -102,6 +102,13 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
   const items = products.map((p) => ({ name: p.name, image: p.imageFile, price: effectivePrice(p), was: p.sellingPrice }));
   items.sort((a, b) => Number(b.was > b.price) - Number(a.was > a.price)); // offers first
   const shop = await getSettings();
+
+  // Parse JSON fields safely.
+  let tickerMessages = null;
+  try { if (shop?.displayTickerMessages) tickerMessages = JSON.parse(shop.displayTickerMessages); } catch {}
+  let mpesaProducts = null;
+  try { if (shop?.displayMpesaProducts) mpesaProducts = JSON.parse(shop.displayMpesaProducts); } catch {}
+
   res.json({
     symbol: shop?.currencySymbol || '',
     items: items.slice(0, 12),
@@ -109,8 +116,19 @@ router.get('/showcase', keyOrAuth, async (req, res) => {
     whatsapp: shop?.displayWhatsapp || null,
     receiptQr: shop?.displayReceiptQr !== false,
     defaultTheme: shop?.displayTheme || null,
-    defaultCarousel: shop?.displayCarousel || 'slide',
     banner: await liveBanner(),
+    // v2 display settings
+    tagline: shop?.displayTagline || null,
+    darkMode: shop?.displayDarkMode || false,
+    tillNumber: shop?.displayTillNumber || null,
+    tickerMessages,
+    tickerSpeed: shop?.displayTickerSpeed || 'normal',
+    tickerPause: shop?.displayTickerPause !== false,
+    mpesaCarouselMode: shop?.displayMpesaCarouselMode || 'showcase',
+    mpesaProducts,
+    mpesaHeading: shop?.displayMpesaHeading || null,
+    thankYouMessage: shop?.displayThankYouMessage || null,
+    seasonalAuto: shop?.displaySeasonalAuto !== false,
   });
 });
 

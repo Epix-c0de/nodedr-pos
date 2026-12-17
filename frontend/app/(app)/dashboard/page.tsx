@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CircleDollarSign, Download, ShoppingBag, TrendingUp } from "lucide-react";
+import { AlertTriangle, CircleDollarSign, Download, PackageSearch, ShoppingBag, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge, Delta, PageHeader } from "@/components/ui/Bits";
 import { useLowStock } from "@/hooks/useProducts";
@@ -15,6 +15,7 @@ import { useDueSummary, useTopDueCustomers } from "@/hooks/useCustomers";
 import { useShopSettings } from "@/hooks/useShopSettings";
 import { useMe } from "@/hooks/useAuth";
 import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/queryKeys";
 import { can, isFranchisor } from "@/lib/perm";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { useTranslation } from "@/components/I18nProvider";
@@ -33,6 +34,8 @@ export default function DashboardPage() {
   const { data: me } = useMe();
   const { data: shop } = useShopSettings();
   const { data: lowStock } = useLowStock();
+  const { data: reorderGroups = [] } = useQuery({ queryKey: queryKeys.reorder, queryFn: () => api.get<{ supplierId: number | null; supplierName: string; items: unknown[] }[]>("/purchasing/reorder"), refetchInterval: 60_000 });
+  const reorderCount = reorderGroups.reduce((n, g) => n + g.items.length, 0);
   const { data: summary } = useSalesSummary();
   const { data: invoices } = useInvoices();
   const { data: analytics } = useSalesAnalytics();
@@ -72,6 +75,22 @@ export default function DashboardPage() {
         subtitle={t("dashboard.subtitle")}
         actions={<a href="/api/invoices/export.csv" download><Button variant="secondary" type="button"><Download className="h-4 w-4" aria-hidden="true" /> {t("dashboard.salesCsv")}</Button></a>}
       />
+
+      {/* Reorder alert: appears whenever products hit/fall below their reorder point. */}
+      {reorderCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/40 bg-warning/10 px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <PackageSearch className="h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-foreground">{t("dashboard.reorderAlert", { count: reorderCount })}</p>
+              <p className="text-xs text-foreground-muted">{t("dashboard.reorderAlertHint", { suppliers: reorderGroups.length })}</p>
+            </div>
+          </div>
+          <Link href="/purchasing" className="shrink-0 rounded-lg border border-warning/40 bg-warning/20 px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-warning/30">
+            {t("dashboard.reorderReview")}
+          </Link>
+        </div>
+      )}
 
       {/* Bento: short KPI tiles, a larger chart, a ring, then lists. */}
       <div className="grid grid-cols-12 gap-4">

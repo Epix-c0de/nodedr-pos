@@ -1,427 +1,252 @@
-/* Customer-display templates.
-   The page marks up semantic classes (.dsp-*) and each template
-   (data-template on the root) supplies the tokens and a few overrides, so a new
-   look is one more block here, one id in backend/src/lib/displayThemes.js and one
-   entry in lib/display.ts. Every template works with every carousel style. */
-
-.dsp {
-  --dsp-bg-color: var(--green-950, #052e16);
-  --dsp-fg: #fff;
-  --dsp-muted: rgb(255 255 255 / 0.62);
-  --dsp-faint: rgb(255 255 255 / 0.5);
-  --dsp-save: #fcd34d;
-  --dsp-chip-bg: #fcd34d;
-  --dsp-chip-fg: #171717;
-  --dsp-ph-bg: rgb(255 255 255 / 0.1);
-  --dsp-ph-fg: rgb(255 255 255 / 0.4);
-  --dsp-panel-bg: rgb(255 255 255 / 0.05);
-  --dsp-card-bg: rgb(255 255 255 / 0.07);
-  --dsp-footer-bg: rgb(255 255 255 / 0.1);
-  --dsp-active-bg: rgb(255 255 255 / 0.1);
-  --dsp-dot: rgb(255 255 255 / 0.3);
-  --dsp-ok: #16a34a;
-  --dsp-r-panel: 1.5rem;
-  --dsp-r-card: 1.25rem;
-  --dsp-r-row: 0.75rem;
-  --dsp-font: inherit;
-  position: relative;
-  isolation: isolate;
-  color: var(--dsp-fg);
-  background: var(--dsp-bg-color);
-  font-family: var(--dsp-font);
-}
-.dsp-muted { color: var(--dsp-muted); }
-.dsp-faint { color: var(--dsp-faint); }
-.dsp-save { color: var(--dsp-save); }
-.dsp-chip { background: var(--dsp-chip-bg); color: var(--dsp-chip-fg); }
-.dsp-ph { background: var(--dsp-ph-bg); color: var(--dsp-ph-fg); }
-.dsp-img { width: 100%; height: 100%; object-fit: contain; }
-.dsp-panel { background: var(--dsp-panel-bg); border-radius: var(--dsp-r-panel); }
-.dsp-card { background: var(--dsp-card-bg); border-radius: var(--dsp-r-card); }
-.dsp-row { background: var(--dsp-active-bg); border-radius: var(--dsp-r-row); }
-.dsp-footer { background: var(--dsp-footer-bg); border-radius: var(--dsp-r-panel); }
-
 /* ============================================================
-   CLASSIC / MINIMAL — flat colour backgrounds
+   Customer display — base styles for the Stitch template system.
+   All old dsp-* variable blocks are replaced.
+   Tailwind utility classes on each theme component supply tokens.
+   This file only owns: font aliases, ticker animation, Material
+   icon load, per-theme custom CSS utilities (nb-box etc.), and
+   any animation keyframes the themes need.
    ============================================================ */
-[data-template="classic"]  { --dsp-bg-color: var(--green-950, #052e16); }
-[data-template="minimal"]  { --dsp-bg-color: #111827; --dsp-muted: #9ca3af; --dsp-faint: #6b7280; --dsp-chip-bg: #3b82f6; --dsp-chip-fg: #fff; --dsp-save: #fde047; }
 
-/* ============================================================
-   GLASS family — dark glassmorphism
-   ============================================================ */
-[data-template="glass"] {
-  --dsp-bg-color: #020617;
-  background: radial-gradient(1200px 600px at 50% -10%, #1e3a5f 0%, transparent 50%),
-              radial-gradient(800px 400px at 50% 110%, #0f172a 0%, transparent 40%),
-              #020617;
+/* ── Font family aliases ─────────────────────────────────── */
+.font-display, .font-headline {
+  font-family: var(--font-syne, 'Syne', sans-serif);
 }
-[data-template="glass-sunset"] {
-  --dsp-bg-color: #3b0c0c;
-  background: radial-gradient(1000px 500px at 30% 0%, #7f1d1d 0%, transparent 45%),
-              radial-gradient(800px 400px at 70% 0%, #9a3412 0%, transparent 40%),
-              radial-gradient(600px 300px at 50% 100%, #451a03 0%, transparent 50%),
-              #3b0c0c;
+.font-title, .font-body, .font-label {
+  font-family: var(--font-poppins, 'Poppins', sans-serif);
 }
-[data-template="glass-pearl"] {
-  --dsp-bg-color: #18181b;
-  background: radial-gradient(1000px 500px at 50% 0%, #3f3f46 0%, transparent 40%),
-              radial-gradient(600px 300px at 50% 100%, #27272a 0%, transparent 50%),
-              #18181b;
-}
-[data-template="glass-festive"] {
-  --dsp-bg-color: #1a0b1a;
-  background: radial-gradient(1000px 500px at 20% 0%, #7f1d1d 0%, transparent 45%),
-              radial-gradient(800px 400px at 80% 0%, #065f46 0%, transparent 40%),
-              radial-gradient(600px 300px at 50% 100%, #451a03 0%, transparent 50%),
-              #1a0b1a;
-}
-[data-template="glass-blackfriday"] {
-  --dsp-bg-color: #030712;
-  background: radial-gradient(1000px 500px at 50% 0%, #111827 0%, transparent 45%),
-              radial-gradient(800px 400px at 50% 100%, #000 0%, transparent 50%),
-              #030712;
+.font-mono {
+  font-family: var(--font-space-mono, 'Space Mono', monospace);
 }
 
-/* glass-brand: the standing template's brand colour tints the glass */
-[data-template="glass-brand"] {
-  --dsp-bg-color: #020617;
-  background: radial-gradient(1200px 600px at 50% -10%, var(--dsp-brand, #1e3a5f) 0%, transparent 50%),
-              radial-gradient(800px 400px at 50% 110%, #0f172a 0%, transparent 40%),
-              #020617;
+/* ── Material Symbols (icons used in components) ───────────── */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  display: inline-block;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: normal;
+  word-wrap: normal;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
 }
 
-/* ============================================================
-   NEUMORPHISM — soft extruded light
-   ============================================================ */
-[data-template="neumorphism"] {
-  --dsp-bg-color: #e0e5ec;
-  --dsp-fg: #2d3436;
-  --dsp-muted: #636e72;
-  --dsp-faint: #b2bec3;
-  --dsp-chip-bg: #2d3436;
-  --dsp-chip-fg: #e0e5ec;
-  --dsp-save: #e17055;
-  --dsp-ph-bg: #d0d5dd;
-  --dsp-ph-fg: #a0a5aa;
-  --dsp-panel-bg: #e0e5ec;
-  --dsp-card-bg: #e0e5ec;
-  --dsp-footer-bg: #e0e5ec;
-  --dsp-active-bg: #d0d5dd;
-  --dsp-dot: #b2bec3;
-  --dsp-ok: #00b894;
-  box-shadow:
-    inset 20px 20px 60px #bebebe,
-    inset -20px -20px 60px #ffffff;
-  background: #e0e5ec;
-}
-[data-template="neumorphism"] .dsp-panel,
-[data-template="neumorphism"] .dsp-card,
-[data-template="neumorphism"] .dsp-row,
-[data-template="neumorphism"] .dsp-footer,
-[data-template="neumorphism"] .dsp-ph {
-  box-shadow:
-    8px 8px 16px #bebebe,
-    -8px -8px 16px #ffffff;
-  border: none;
-}
-[data-template="neumorphism"] .dsp-img { border-radius: 1rem; }
-
-[data-template="neumorphism-dark"] {
-  --dsp-bg-color: #1e1e2e;
-  --dsp-fg: #cdd6f4;
-  --dsp-muted: #9399b2;
-  --dsp-faint: #6c7086;
-  --dsp-chip-bg: #f9e2af;
-  --dsp-chip-fg: #1e1e2e;
-  --dsp-save: #fab387;
-  --dsp-ph-bg: #313244;
-  --dsp-ph-fg: #6c7086;
-  --dsp-panel-bg: #25253a;
-  --dsp-card-bg: #25253a;
-  --dsp-footer-bg: #313244;
-  --dsp-active-bg: #313244;
-  --dsp-dot: #45475a;
-  --dsp-ok: #a6e3a1;
-  box-shadow:
-    inset 20px 20px 60px #141421,
-    inset -20px -20px 60px #282845;
-  background: #1e1e2e;
-}
-[data-template="neumorphism-dark"] .dsp-panel,
-[data-template="neumorphism-dark"] .dsp-card,
-[data-template="neumorphism-dark"] .dsp-row,
-[data-template="neumorphism-dark"] .dsp-footer,
-[data-template="neumorphism-dark"] .dsp-ph {
-  box-shadow:
-    8px 8px 16px #141421,
-    -8px -8px 16px #282845;
-  border: none;
+/* ── Scrolling ticker ───────────────────────────────────────── */
+@keyframes tickerRtl {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
 }
 
-/* ============================================================
-   NEUBRUTALISM — bold, raw, high contrast
-   ============================================================ */
-[data-template="neubrutalism"] {
-  --dsp-bg-color: #fff;
-  --dsp-fg: #000;
-  --dsp-muted: #525252;
-  --dsp-faint: #a3a3a3;
-  --dsp-chip-bg: #000;
-  --dsp-chip-fg: #fff;
-  --dsp-save: #eab308;
-  --dsp-ph-bg: #e4e4e7;
-  --dsp-ph-fg: #a3a3a3;
-  --dsp-panel-bg: #f4f4f5;
-  --dsp-card-bg: #fff;
-  --dsp-footer-bg: #f4f4f5;
-  --dsp-active-bg: #e4e4e7;
-  --dsp-dot: #d4d4d8;
-  --dsp-ok: #16a34a;
-  --dsp-r-panel: 0;
-  --dsp-r-card: 0;
-  --dsp-r-row: 0;
-  background: #fff;
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: tickerRtl var(--ticker-duration, 24s) linear infinite;
 }
-[data-template="neubrutalism"] .dsp-panel,
-[data-template="neubrutalism"] .dsp-card,
-[data-template="neubrutalism"] .dsp-row,
-[data-template="neubrutalism"] .dsp-footer {
-  border: 3px solid #000;
-  box-shadow: 6px 6px 0 #000;
+.pause-on-hover:hover .ticker-track,
+.ticker-wrap:hover .ticker-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+}
+
+/* ── Material Design 3 surface / colour tokens ──────────────
+   Applied as Tailwind utility classes on each theme component.
+   Named exactly as used in the Stitch HTML files so copy-paste
+   from the reference is friction-free.
+   ─────────────────────────────────────────────────────────── */
+
+/* Light surface scale */
+.bg-light-surface                    { background-color: #F9F7FB; }
+.bg-light-surface-dim                { background-color: #E1D7E2; }
+.bg-light-surface-container-lowest  { background-color: #FFFFFF; }
+.bg-light-surface-container-low     { background-color: #FBF0FC; }
+.bg-light-surface-container         { background-color: #F5EBF6; }
+.bg-light-surface-container-high    { background-color: #EFE5F1; }
+.bg-light-surface-container-highest { background-color: #E9DFEB; }
+
+/* Light primary */
+.bg-light-primary           { background-color: #500088; }
+.bg-light-primary-container { background-color: #6B21A8; }
+.text-light-primary         { color: #500088; }
+.text-light-on-primary      { color: #FFFFFF; }
+.text-light-on-primary-container { color: #F1DBFF; }
+.border-light-primary       { border-color: #500088; }
+.ring-light-primary         { --tw-ring-color: #500088; }
+
+/* Light secondary */
+.bg-light-secondary-container       { background-color: #FFDBCE; }
+.text-light-on-secondary-container  { color: #5A1C00; }
+.border-light-secondary-container   { border-color: #FFDBCE; }
+
+/* Light surface text */
+.text-light-on-surface         { color: #1F1A22; }
+.text-light-on-surface-variant { color: #4C4452; }
+
+/* Light outline */
+.border-light-outline-variant  { border-color: #CFC2D4; }
+.divide-light-outline-variant  > * + * { border-color: #CFC2D4; }
+
+/* Light surface-bright (glass borders) */
+.border-light-surface-bright   { border-color: #FFFFFF; }
+
+/* Success tokens (shared) */
+.bg-success                { background-color: #15803D; }
+.bg-success-container      { background-color: #DCFCE7; }
+.text-success              { color: #15803D; }
+.text-on-success-container { color: #14532D; }
+
+/* Dark surface scale (Black Friday + NYE) */
+.bg-dark-surface                    { background-color: #161219; }
+.bg-dark-surface-container          { background-color: #231E26; }
+.bg-dark-surface-container-high     { background-color: #2D2831; }
+.bg-dark-surface-container-highest  { background-color: #38333C; }
+.text-dark-on-surface               { color: #E9DFEB; }
+.text-dark-on-surface-variant       { color: #CFC2D4; }
+
+/* Dark primary */
+.bg-dark-primary-container { background-color: #6B21A8; }
+.text-dark-primary         { color: #DFB7FF; }
+.text-dark-on-primary      { color: #4A007F; }
+
+/* Dark secondary */
+.bg-dark-secondary-container      { background-color: #A73A00; }
+.text-dark-on-secondary-container { color: #FFDBCE; }
+.text-dark-secondary              { color: #FFB599; }
+
+/* Dark outline */
+.border-dark-outline-variant { border-color: #4C4452; }
+
+/* ── Font size tokens (Stitch scale) ────────────────────────── */
+.text-display-lg   { font-size: 48px; line-height: 54px; letter-spacing: -1px;   font-weight: 700; }
+.text-display-md   { font-size: 36px; line-height: 42px; letter-spacing: -.5px;  font-weight: 700; }
+.text-headline-lg  { font-size: 28px; line-height: 34px; letter-spacing: -.25px; font-weight: 700; }
+.text-headline-md  { font-size: 22px; line-height: 28px;                          font-weight: 700; }
+.text-title-lg     { font-size: 18px; line-height: 24px;                          font-weight: 600; }
+.text-title-md     { font-size: 16px; line-height: 22px;                          font-weight: 600; }
+.text-body-lg      { font-size: 16px; line-height: 24px;                          font-weight: 400; }
+.text-body-md      { font-size: 14px; line-height: 20px;                          font-weight: 400; }
+.text-label-lg     { font-size: 14px; line-height: 20px; letter-spacing: .25px;  font-weight: 600; }
+.text-label-sm     { font-size: 12px; line-height: 16px; letter-spacing: .5px;   font-weight: 600; }
+.text-mono-lg      { font-size: 24px; line-height: 30px; letter-spacing: -.5px;  font-weight: 700; }
+.text-mono-md      { font-size: 16px; line-height: 22px;                          font-weight: 700; }
+.text-mono-sm      { font-size: 13px; line-height: 18px;                          font-weight: 400; }
+
+/* ── Spacing tokens ─────────────────────────────────────────── */
+.gap-gutter-xs { gap: 4px; }
+.gap-gutter-sm { gap: 8px; }
+.gap-gutter-md { gap: 16px; }
+.gap-gutter-lg { gap: 24px; }
+.gap-gutter-xl { gap: 32px; }
+.p-gutter-xs   { padding: 4px; }
+.p-gutter-sm   { padding: 8px; }
+.p-gutter-md   { padding: 16px; }
+.p-gutter-lg   { padding: 24px; }
+.p-gutter-xl   { padding: 32px; }
+.px-gutter-md  { padding-left: 16px; padding-right: 16px; }
+.px-gutter-lg  { padding-left: 24px; padding-right: 24px; }
+.px-gutter-xl  { padding-left: 32px; padding-right: 32px; }
+.py-gutter-sm  { padding-top: 8px;  padding-bottom: 8px; }
+.py-gutter-md  { padding-top: 16px; padding-bottom: 16px; }
+
+/* ── Neubrutalism utilities ─────────────────────────────────── */
+.nb-box {
+  border: 2px solid #0D0D0D;
+  box-shadow: 6px 6px 0 #0D0D0D;
   border-radius: 0;
 }
-[data-template="neubrutalism"] .dsp-ph {
-  border: 2px solid #000;
-  box-shadow: 4px 4px 0 #000;
+.nb-box-sm {
+  border: 2px solid #0D0D0D;
+  box-shadow: 3px 3px 0 #0D0D0D;
+  border-radius: 0;
 }
-[data-template="neubrutalism"] .dsp-img { border-radius: 0; }
-[data-template="neubrutalism"] .dsp-chip { border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
-[data-template="neubrutalism"] button { border: 2px solid #000; box-shadow: 2px 2px 0 #000; }
 
-/* ============================================================
-   FLUENT — Microsoft Fluent 2 / WinUI 3 style (mica/acrylic)
-   ============================================================ */
-[data-template="fluent"] {
-  --dsp-bg-color: #1b1b1b;
-  --dsp-fg: #fff;
-  --dsp-muted: #a1a1a1;
-  --dsp-faint: #737373;
-  --dsp-chip-bg: #0078d4;
-  --dsp-chip-fg: #fff;
-  --dsp-save: #ffb900;
-  --dsp-ph-bg: #2d2d2d;
-  --dsp-ph-fg: #8a8a8a;
-  --dsp-panel-bg: rgba(30, 30, 30, 0.8);
-  --dsp-card-bg: rgba(30, 30, 30, 0.9);
-  --dsp-footer-bg: rgba(30, 30, 30, 0.9);
-  --dsp-active-bg: rgba(60, 60, 60, 0.5);
-  --dsp-dot: #484848;
-  --dsp-ok: #107c10;
-  --dsp-r-panel: 1rem;
-  --dsp-r-card: 0.75rem;
-  --dsp-r-row: 0.5rem;
-  backdrop-filter: blur(40px);
-  background:
-    radial-gradient(1200px 600px at 50% 0%, #2d2d2d 0%, transparent 50%),
-    radial-gradient(800px 400px at 50% 100%, #141414 0%, transparent 40%),
-    #1b1b1b;
+/* ── Neumorphism utilities ──────────────────────────────────── */
+/* Surface base for neumorphism: #EAECE5 */
+.neu-raised {
+  box-shadow: 8px 8px 18px #c8cbc1, -8px -8px 18px #ffffff;
+  border: none;
 }
-[data-template="fluent"] .dsp-panel,
-[data-template="fluent"] .dsp-card,
-[data-template="fluent"] .dsp-row,
-[data-template="fluent"] .dsp-footer {
+.neu-raised-sm {
+  box-shadow: 4px 4px 10px #c8cbc1, -4px -4px 10px #ffffff;
+  border: none;
+}
+.neu-inset {
+  box-shadow: inset 5px 5px 12px #c8cbc1, inset -5px -5px 12px #ffffff;
+  border: none;
+}
+
+/* ── New Year glass utilities ───────────────────────────────── */
+.nye-mesh {
+  background:
+    radial-gradient(ellipse 60% 40% at 25% 20%, rgba(250,204,21,0.25) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 35% at 75% 70%, rgba(103,232,249,0.20) 0%, transparent 55%),
+    #0B1326;
+}
+.nye-glass {
+  background: rgba(11, 19, 38, 0.68);
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(255,255,255,0.08);
-  box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(250, 204, 21, 0.18);
 }
 
-[data-template="fluent-light"] {
-  --dsp-bg-color: #f3f3f3;
-  --dsp-fg: #1b1b1b;
-  --dsp-muted: #595959;
-  --dsp-faint: #8c8c8c;
-  --dsp-chip-bg: #0078d4;
-  --dsp-chip-fg: #fff;
-  --dsp-save: #b46a00;
-  --dsp-ph-bg: #e1e1e1;
-  --dsp-ph-fg: #8c8c8c;
-  --dsp-panel-bg: rgba(255,255,255,0.8);
-  --dsp-card-bg: rgba(255,255,255,0.9);
-  --dsp-footer-bg: rgba(255,255,255,0.9);
-  --dsp-active-bg: rgba(200,200,200,0.5);
-  --dsp-dot: #c8c8c8;
-  --dsp-ok: #107c10;
-  --dsp-r-panel: 1rem;
-  --dsp-r-card: 0.75rem;
-  --dsp-r-row: 0.5rem;
-  backdrop-filter: blur(40px);
-  background:
-    radial-gradient(1200px 600px at 50% 0%, #fff 0%, transparent 50%),
-    radial-gradient(800px 400px at 50% 100%, #eaeaea 0%, transparent 40%),
-    #f3f3f3;
+/* ── Black Friday reveal animations ────────────────────────── */
+@keyframes bfReveal {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-[data-template="fluent-light"] .dsp-panel,
-[data-template="fluent-light"] .dsp-card,
-[data-template="fluent-light"] .dsp-row,
-[data-template="fluent-light"] .dsp-footer {
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(0,0,0,0.06);
-  box-shadow: 0 4px 24px rgba(0,0,0,0.1);
+.bf-reveal { animation: bfReveal 0.4s ease-out both; }
+.bf-delay-1 { animation-delay: 0.1s; }
+.bf-delay-2 { animation-delay: 0.2s; }
+
+/* ── Christmas animations ───────────────────────────────────── */
+@keyframes snowfall {
+  0%   { opacity: 0;   transform: translateY(0)   rotate(0deg); }
+  10%  { opacity: 0.7; }
+  90%  { opacity: 0.7; }
+  100% { opacity: 0;   transform: translateY(36px) rotate(180deg); }
+}
+.snowflake {
+  display: inline-block;
+  animation: snowfall 5s ease-in-out infinite;
+}
+@keyframes xmasFade {
+  0%, 100% { opacity: 1; }
+  45%, 55% { opacity: 0; }
+}
+.xmas-fade { animation: xmasFade 6s ease-in-out infinite; }
+
+/* ── New Year sparkle ───────────────────────────────────────── */
+@keyframes sparkle {
+  0%, 100% { transform: scale(1) rotate(0deg);     opacity: 1; }
+  50%       { transform: scale(1.22) rotate(18deg); opacity: 0.85; }
+}
+.sparkle { animation: sparkle 2.8s ease-in-out infinite; }
+
+/* ── width: max-content helper (ticker track) ──────────────── */
+.width-max-content { width: max-content; }
+
+/* ── Black Friday Ken Burns photo zoom ─────────────────────── */
+@keyframes kenBurns {
+  0%   { transform: scale(1)    translate(0, 0); }
+  100% { transform: scale(1.12) translate(-1.5%, -1%); }
+}
+.ken-burns {
+  animation: kenBurns 7s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ken-burns { animation: none; }
 }
 
-/* ============================================================
-   CHRISTMAS LIQUID GLASS — special animated theme
-   ============================================================ */
-[data-template="glass-christmas"] {
-  --dsp-bg-color: #064e3b;
-  --dsp-fg: #fff;
-  --dsp-muted: #a7f3d0;
-  --dsp-faint: #6ee7b7;
-  --dsp-chip-bg: #fcd34d;
-  --dsp-chip-fg: #171717;
-  --dsp-save: #fcd34d;
-  --dsp-ph-bg: rgba(255,255,255,0.1);
-  --dsp-ph-fg: rgba(255,255,255,0.4);
-  --dsp-panel-bg: rgba(255,255,255,0.05);
-  --dsp-card-bg: rgba(255,255,255,0.07);
-  --dsp-footer-bg: rgba(255,255,255,0.1);
-  --dsp-active-bg: rgba(255,255,255,0.1);
-  --dsp-dot: rgba(255,255,255,0.3);
-  --dsp-ok: #16a34a;
-  --dsp-r-panel: 1.5rem;
-  --dsp-r-card: 1.25rem;
-  --dsp-r-row: 0.75rem;
-  background:
-    linear-gradient(135deg, #064e3b 0%, #7f1d1d 50%, #92400e 100%),
-    radial-gradient(800px 400px at 20% 20%, #dc2626 0%, transparent 40%),
-    radial-gradient(600px 300px at 80% 80%, #f59e0b 0%, transparent 35%),
-    radial-gradient(500px 250px at 50% 50%, #ffffff10 0%, transparent 60%);
-  backdrop-filter: blur(24px);
+/* ── New Year fade transition for product copy ──────────────── */
+@keyframes nyeFade {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.4; transform: scale(0.98); }
 }
-[data-template="glass-christmas"] .dsp-panel,
-[data-template="glass-christmas"] .dsp-card,
-[data-template="glass-christmas"] .dsp-row,
-[data-template="glass-christmas"] .dsp-footer {
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,0.1);
-  box-shadow:
-    0 8px 32px rgba(0,0,0,0.3),
-    inset 0 1px 0 rgba(255,255,255,0.1);
+.nye-fade { animation: nyeFade 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nye-fade, .sparkle, .snowflake, .xmas-fade { animation: none; }
 }
 
-/* Christmas snow particles (CSS-only, respects prefers-reduced-motion) */
-@keyframes snow-fall {
-  0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
-  10% { opacity: 0.6; }
-  90% { opacity: 0.6; }
-  100% { transform: translateY(110vh) rotate(360deg); opacity: 0; }
-}
-@keyframes aurora-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-template="glass-christmas"]::before {
-    content: "";
-    position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background-image:
-      radial-gradient(2px 2px at 10% 10%, #fff 50%, transparent 50%),
-      radial-gradient(1.5px 1.5px at 25% 20%, #fff 50%, transparent 50%),
-      radial-gradient(2px 2px at 40% 5%, #fff 50%, transparent 50%),
-      radial-gradient(1px 1px at 60% 15%, #fff 50%, transparent 50%),
-      radial-gradient(2.5px 2.5px at 75% 30%, #fff 50%, transparent 50%),
-      radial-gradient(1.5px 1.5px at 90% 10%, #fff 50%, transparent 50%),
-      radial-gradient(2px 2px at 15% 40%, #fff 50%, transparent 50%),
-      radial-gradient(1px 1px at 35% 50%, #fff 50%, transparent 50%),
-      radial-gradient(2px 2px at 55% 35%, #fff 50%, transparent 50%),
-      radial-gradient(1.5px 1.5px at 80% 60%, #fff 50%, transparent 50%),
-      radial-gradient(2px 2px at 5% 70%, #fff 50%, transparent 50%),
-      radial-gradient(1px 1px at 30% 80%, #fff 50%, transparent 50%),
-      radial-gradient(2.5px 2.5px at 65% 75%, #fff 50%, transparent 50%),
-      radial-gradient(1.5px 1.5px at 85% 85%, #fff 50%, transparent 50%),
-      radial-gradient(2px 2px at 12% 90%, #fff 50%, transparent 50%);
-    background-size: 200% 200%;
-    animation: snow-fall 15s linear infinite, aurora-shift 20s ease-in-out infinite;
-    opacity: 0.4;
-  }
-  [data-template="glass-christmas"] .dsp-panel,
-  [data-template="glass-christmas"] .dsp-card,
-  [data-template="glass-christmas"] .dsp-row,
-  [data-template="glass-christmas"] .dsp-footer {
-    background-image:
-      linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 50%, rgba(255,255,255,0.08) 100%);
-    background-size: 200% 200%;
-    animation: aurora-shift 15s ease-in-out infinite;
-  }
-}
-
-/* ============================================================
-   CAROUSEL STYLES
-   ============================================================ */
-
-/* Slide — horizontal sliding */
-.dsp-carousel.slide { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; }
-.dsp-carousel.slide > * { flex: 0 0 100%; scroll-snap-align: start; min-width: 0; }
-
-/* Fade — cross-fade (position absolute stack) */
-.dsp-carousel.fade { position: relative; overflow: hidden; }
-.dsp-carousel.fade > * {
-  position: absolute; inset: 0;
-  opacity: 0; transition: opacity 600ms ease;
-  display: flex; align-items: center; justify-content: center;
-}
-.dsp-carousel.fade > *[data-active] { opacity: 1; z-index: 1; }
-
-/* Cover flow — 3D perspective */
-.dsp-carousel.coverflow { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; perspective: 1000px; padding: 1rem 2rem; }
-.dsp-carousel.coverflow > * {
-  flex: 0 0 60%; scroll-snap-align: center; min-width: 0;
-  transform: rotateY(45deg) scale(0.8); opacity: 0.5;
-  transition: transform 400ms ease, opacity 400ms ease, filter 400ms ease;
-  filter: blur(2px);
-}
-.dsp-carousel.coverflow > *[data-active] {
-  transform: rotateY(0deg) scale(1); opacity: 1; filter: none; z-index: 10;
-}
-
-/* Wall — grid of products */
-.dsp-carousel.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; overflow-y: auto; }
-.dsp-carousel.wall > * { display: flex; flex-direction: column; }
-
-/* Carousel dots indicator */
-.dsp-dots { display: flex; gap: 0.5rem; justify-content: center; margin-top: 1rem; }
-.dsp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsp-dot); transition: background 200ms, transform 200ms; }
-.dsp-dot.active { background: var(--dsp-fg); transform: scale(1.25); }
-
-/* ============================================================
-   UTILITIES
-   ============================================================ */
-.dsp-flex { display: flex; }
-.dsp-flex-col { flex-direction: column; }
-.dsp-items-center { align-items: center; }
-.dsp-justify-between { justify-content: space-between; }
-.dsp-gap-2 { gap: 0.5rem; }
-.dsp-gap-3 { gap: 0.75rem; }
-.dsp-gap-4 { gap: 1rem; }
-.dsp-p-4 { padding: 1rem; }
-.dsp-p-6 { padding: 1.5rem; }
-.dsp-rounded-xl { border-radius: 1rem; }
-.dsp-rounded-2xl { border-radius: 1.5rem; }
-.dsp-text-center { text-align: center; }
-.dsp-font-bold { font-weight: 700; }
-.dsp-text-xl { font-size: 1.25rem; }
-.dsp-text-2xl { font-size: 1.5rem; }
-.dsp-text-3xl { font-size: 1.875rem; }
-.dsp-text-4xl { font-size: 2.25rem; }
-.dsp-w-full { width: 100%; }
-.dsp-h-full { height: 100%; }
-.dsp-min-h-screen { min-height: 100vh; }
-.dsp-min-h-dvh { min-height: 100dvh; }
-.dsp-relative { position: relative; }
-.dsp-absolute { position: absolute; }
-.dsp-inset-0 { inset: 0; }
-.dsp-z-10 { z-index: 10; }
-.dsp-overflow-hidden { overflow: hidden; }
-.dsp-backdrop-blur { backdrop-filter: blur(16px); }
-.dsp-backdrop-blur-xl { backdrop-filter: blur(24px); }

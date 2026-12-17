@@ -19,4 +19,5 @@ export const queryKeys = {
   reorder: ["reorder"],
   orders: ["orders"],
   emailReports: ["email-reports"],
+  heldSales: ["held-sales"],
 } as const;

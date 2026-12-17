@@ -55,8 +55,10 @@ async function loadConfig() {
 
 async function daraja(url, opts = {}) {
   const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(20000) });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw httpError(`Daraja responded ${res.status}`, 502);
+  const raw = await res.text();
+  let json = {};
+  try { json = JSON.parse(raw); } catch { /* not JSON */ }
+  if (!res.ok) throw httpError(`Daraja responded ${res.status} at ${new URL(url).pathname}: ${json.errorMessage || json.errorCode || raw.slice(0, 200) || '(empty body)'}`, 502);
   return json;
 }
 

@@ -8,7 +8,7 @@ const { saveProductImage } = require('../lib/productImages');
 
 const { getSettings } = require('../lib/settings');
 const { KENYA_CURRENCY, isValidKraPin } = require('../lib/region');
-const { DISPLAY_THEMES, DISPLAY_CAROUSELS } = require('../lib/displayThemes');
+const { DISPLAY_THEMES } = require('../lib/displayThemes');
 const router = express.Router();
 
 // Field validators with NO `.default()` — shared by both schemas below.
@@ -59,11 +59,20 @@ const fields = {
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0a7f3f').nullable(),
   displayWhatsapp: z.string().trim().max(30).regex(/^[+\d][\d\s-]*$/, 'Digits only').nullable().or(z.literal('')).optional(),
   displayReceiptQr: z.boolean(),
-  // Standing display template (null = classic green). A live banner's theme
-  // overrides it while it runs — see lib/displayThemes.js.
+  // Standing display template (null = classic). A live banner's theme overrides it.
   displayTheme: z.enum(DISPLAY_THEMES).nullable(),
-  // Carousel style for the idle-screen product showcase.
-  displayCarousel: z.enum(DISPLAY_CAROUSELS).nullable(),
+  // ── Display settings v2 ──────────────────────────────────────────────────
+  displayTagline:          z.string().trim().max(120).nullable().optional(),
+  displayDarkMode:         z.boolean().optional(),
+  displayTillNumber:       z.string().trim().max(30).nullable().optional(),
+  displayTickerMessages:   z.string().max(2000).nullable().optional(), // JSON string[]
+  displayTickerSpeed:      z.enum(['slow', 'normal', 'fast']).optional(),
+  displayTickerPause:      z.boolean().optional(),
+  displayMpesaCarouselMode: z.enum(['showcase', 'pinned']).optional(),
+  displayMpesaProducts:    z.string().max(500).nullable().optional(),  // JSON number[]
+  displayMpesaHeading:     z.string().trim().max(80).nullable().optional(),
+  displayThankYouMessage:  z.string().trim().max(160).nullable().optional(),
+  displaySeasonalAuto:     z.boolean().optional(),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -89,7 +98,11 @@ const createSchema = z.object({
   displayReceiptQr: fields.displayReceiptQr.default(true),
   brandColor: fields.brandColor.default(null),
   displayTheme: fields.displayTheme.default(null),
-  displayCarousel: fields.displayCarousel.default('slide'),
+  displayDarkMode: fields.displayDarkMode.default(false),
+  displayTickerSpeed: fields.displayTickerSpeed.default('normal'),
+  displayTickerPause: fields.displayTickerPause.default(true),
+  displayMpesaCarouselMode: fields.displayMpesaCarouselMode.default('showcase'),
+  displaySeasonalAuto: fields.displaySeasonalAuto.default(true),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

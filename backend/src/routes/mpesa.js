@@ -132,6 +132,23 @@ router.get('/mpesa/status/:id', async (req, res) => {
   res.json({ status, amount: pay.amount, receipt: pay.mpesaReceipt, resultDesc: pay.resultDesc });
 });
 
+// ---- verify by receipt code (M-Pesa code entry flow) ----------------------
+// The cashier types the confirmation code (e.g. QGH7XK2LMN) as an alternative
+// to an STK push. We look up the MpesaPayment by mpesaReceipt, confirm it is
+// PAID and not yet used, and return its id + amount so the client can include
+// it in the split-payment payments[] array with method MPESA_CODE.
+router.get('/mpesa/verify-code/:code', async (req, res) => {
+  const code = String(req.params.code).trim().toUpperCase();
+  if (!code || code.length < 6 || code.length > 20) {
+    return res.status(400).json({ error: 'Invalid M-Pesa code' });
+  }
+  const pay = await prisma.mpesaPayment.findFirst({ where: { mpesaReceipt: code } });
+  if (!pay) return res.status(404).json({ error: 'M-Pesa code not found — check the receipt and try again' });
+  if (pay.status !== 'PAID') return res.status(402).json({ error: `Payment is not completed (${pay.status})` });
+  if (pay.invoiceId) return res.status(409).json({ error: 'That M-Pesa code was already used for another bill' });
+  res.json({ id: pay.id, amount: pay.amount, receipt: pay.mpesaReceipt, phone: pay.phone });
+});
+
 // ---- configuration ---------------------------------------------------------
 
 // Never echoes a stored secret back — `configured` is the whole truth, same

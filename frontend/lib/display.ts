@@ -23,46 +23,55 @@ export interface DisplayState {
   // Kenyan shops label the tax VAT rather than GST.
   vat?: boolean;
   total: number;
-  // When set the display shows this payment QR instead of the item list.
-  upiUri?: string | null;
   // M-Pesa STK push: "waiting" tells the customer to check their phone,
-  // "paid" celebrates the confirmed payment (see MpesaPrompt / pos/page.tsx).
+  // "paid" celebrates the confirmed payment.
   mpesa?: "waiting" | "paid" | null;
   thankYou?: boolean;
+  // Cash change owed to the customer.
+  changeDue?: number | null;
 }
 
 export const DISPLAY_CHANNEL = "nodedr-pos-display";
 
-// The looks the customer screen can wear (and a timed banner can force). The
-// ids are validated by the backend (lib/displayLooks.js) and styled in
-// app/display/display.css. `group` only organises the picker in Settings.
+// 8 templates — each maps to a full Stitch layout (4 states × 8 themes = 32 screens).
+// The old 14-entry list is replaced; backend lib/displayThemes.js must stay in sync.
 export const DISPLAY_TEMPLATES = [
-  { id: "classic", group: "flat", labelKey: "dspSettings.tmplClassic" },
-  { id: "minimal", group: "flat", labelKey: "dspSettings.tmplMinimal" },
-  { id: "glass", group: "glass", labelKey: "dspSettings.tmplGlass" },
-  { id: "glass-sunset", group: "glass", labelKey: "dspSettings.tmplSunset" },
-  { id: "glass-pearl", group: "glass", labelKey: "dspSettings.tmplPearl" },
-  { id: "glass-brand", group: "glass", labelKey: "dspSettings.tmplBrand" },
-  { id: "glass-festive", group: "glass", labelKey: "dspSettings.tmplFestive" },
-  { id: "glass-blackfriday", group: "glass", labelKey: "dspSettings.tmplBf" },
-  { id: "neumorphism", group: "soft", labelKey: "dspSettings.tmplNeu" },
-  { id: "neumorphism-dark", group: "soft", labelKey: "dspSettings.tmplNeuDark" },
-  { id: "neubrutalism", group: "bold", labelKey: "dspSettings.tmplBrutal" },
-  { id: "fluent", group: "fluent", labelKey: "dspSettings.tmplFluent" },
-  { id: "fluent-light", group: "fluent", labelKey: "dspSettings.tmplFluentLight" },
+  { id: "classic",      group: "default",   labelKey: "dspSettings.tmplClassic",    previewBg: "#F9F7FB" },
+  { id: "glass",        group: "glass",     labelKey: "dspSettings.tmplGlass",       previewBg: "#E8F4F8" },
+  { id: "blackfriday",  group: "seasonal",  labelKey: "dspSettings.tmplBf",          previewBg: "#1A1A1A" },
+  { id: "christmas",    group: "seasonal",  labelKey: "dspSettings.tmplChristmas",   previewBg: "#004C22" },
+  { id: "fluent",       group: "fluent",    labelKey: "dspSettings.tmplFluent",      previewBg: "#F3F3F3" },
+  { id: "neubrutalism", group: "bold",      labelKey: "dspSettings.tmplBrutal",      previewBg: "#FFFFFF" },
+  { id: "neumorphism",  group: "soft",      labelKey: "dspSettings.tmplNeu",         previewBg: "#EAECE5" },
+  { id: "newyear",      group: "seasonal",  labelKey: "dspSettings.tmplNye",         previewBg: "#0B1326" },
 ] as const;
 export type DisplayTemplate = (typeof DISPLAY_TEMPLATES)[number]["id"];
-export const isDisplayTemplate = (v: unknown): v is DisplayTemplate => DISPLAY_TEMPLATES.some((t) => t.id === v);
+export const isDisplayTemplate = (v: unknown): v is DisplayTemplate =>
+  DISPLAY_TEMPLATES.some((t) => t.id === v);
 
-// How the product carousel on the idle and M-Pesa-waiting screens moves.
-export const DISPLAY_CAROUSELS = [
-  { id: "slide", labelKey: "dspSettings.carSlide", hintKey: "dspSettings.carSlideHint" },
-  { id: "fade", labelKey: "dspSettings.carFade", hintKey: "dspSettings.carFadeHint" },
-  { id: "coverflow", labelKey: "dspSettings.carCover", hintKey: "dspSettings.carCoverHint" },
-  { id: "wall", labelKey: "dspSettings.carWall", hintKey: "dspSettings.carWallHint" },
-] as const;
-export type DisplayCarousel = (typeof DISPLAY_CAROUSELS)[number]["id"];
-export const isDisplayCarousel = (v: unknown): v is DisplayCarousel => DISPLAY_CAROUSELS.some((c) => c.id === v);
+// Seasonal auto-switch: returns which template should be active today given the
+// base template and whether the shop has seasonal auto-switching on.
+// `now` is injectable for tests; the display page passes nothing (real clock).
+export function resolveSeasonalTemplate(
+  base: DisplayTemplate,
+  seasonalAuto: boolean,
+  now: Date = new Date(),
+): DisplayTemplate {
+  if (!seasonalAuto) return base;
+  const m = now.getMonth() + 1; // 1-based
+  const d = now.getDate();
+  if (m === 11 && d >= 24) return "blackfriday"; // Nov 24–30 (Nov has 30 days)
+  if (m === 12 && d >= 1 && d <= 26) return "christmas"; // Dec 1–26
+  if ((m === 12 && d >= 27) || (m === 1 && d <= 7)) return "newyear"; // Dec 27–Jan 7
+  return base;
+}
+
+// Ticker speed → CSS animation duration in seconds.
+export const TICKER_SPEEDS: Record<string, number> = {
+  slow: 36,
+  normal: 24,
+  fast: 14,
+};
 
 let lastSent = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -84,8 +93,23 @@ export function postDisplay(state: DisplayState) {
   clearTimeout(timer);
   timer = setTimeout(() => {
     lastSent = body;
-    fetch("/api/display/state", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body }).catch(() => {
-      lastSent = ""; // retry on the next change
+    fetch("/api/display/state", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }).catch(() => {
+      lastSent = "";
+      timer = setTimeout(() => {
+        fetch("/api/display/state", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body,
+        })
+          .then(() => { lastSent = body; })
+          .catch(() => {});
+      }, 2000);
     });
   }, 150);
 }
