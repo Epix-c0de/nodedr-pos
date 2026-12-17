@@ -1715,6 +1715,16 @@ export const en = {
   "backup.failed": "Backup failed",
   "backup.download": "Download",
   "backup.confirmDownload": "download a full backup",
+
+  // Barcode scanner companion app
+  "pos.connectScanner": "Connect barcode scanner",
+  "pos.scannerConnected": "Scanner connected",
+  "pos.scannerPairingCodeGenerated": "Pairing code generated — enter it in the scanner app",
+  "pos.scannerPairingFailed": "Could not generate pairing code",
+  "pos.addItemsFirst": "Add items to the cart first",
+  "pos.enterCodeInApp": "Enter this code in the Epix Scanner app",
+  "pos.expiresIn": "Expires in",
+  "pos.scannerPairingInstructions": "Open the Epix Scanner app on your phone, tap \"Connect to POS\", and enter the 6-digit code above.",
 } as const;
 
 export type TranslationKey = keyof typeof en;

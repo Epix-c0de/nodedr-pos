@@ -1712,4 +1712,14 @@ export const es: Record<TranslationKey, string> = {
   "backup.failed": "La copia falló",
   "backup.download": "Descargar",
   "backup.confirmDownload": "descargar una copia completa",
+
+  // Barcode scanner companion app
+  "pos.connectScanner": "Conectar escáner de códigos",
+  "pos.scannerConnected": "Escáner conectado",
+  "pos.scannerPairingCodeGenerated": "Código de emparejamiento generado — introdúcelo en la app del escáner",
+  "pos.scannerPairingFailed": "No se pudo generar el código de emparejamiento",
+  "pos.addItemsFirst": "Añade artículos al carrito primero",
+  "pos.enterCodeInApp": "Introduce este código en la app Epix Scanner",
+  "pos.expiresIn": "Expira en",
+  "pos.scannerPairingInstructions": "Abre la app Epix Scanner en tu móvil, pulsa \"Conectar a TPV\" e introduce el código de 6 dígitos de arriba.",
 };

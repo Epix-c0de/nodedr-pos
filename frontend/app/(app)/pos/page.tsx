@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, MessageCircle, Minus, PauseCircle, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX } from "lucide-react";
+import { Camera, MessageCircle, Minus, PauseCircle, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX, Bluetooth, BluetoothConnected, BluetoothOff, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -91,6 +91,13 @@ export default function PosPage() {
   // so it is fetched once per completed sale and cleared with the sale.
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  
+  // Barcode scanner companion app connection
+  const [scannerPairingCode, setScannerPairingCode] = useState<string | null>(null);
+  const [scannerPairingExpires, setScannerPairingExpires] = useState<number | null>(null);
+  const [scannerPairingCountdown, setScannerPairingCountdown] = useState<number | null>(null);
+  const scannerCountdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const [gstin, setGstin] = useState("");
   // Kenya: the buyer's KRA PIN (B2B VAT invoice) — the counterpart of the
@@ -264,6 +271,30 @@ export default function PosPage() {
     setMpesaPaid(null);
     setPaymentLines([]);
   };
+
+  // Generate pairing code for barcode scanner companion app
+  async function generateScannerPairingCode() {
+    if (!cart.length && !returnLines.length) {
+      show(t("pos.addItemsFirst"), "info");
+      return;
+    }
+    try {
+      // Use a session ID based on current cart state
+      const sessionId = `pos_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const res = await api.post<{ code: string; expiresAt: number }>('/pos/scanner/generate-pairing', {
+        sessionId
+      });
+      setScannerPairingCode(res.code);
+      setScannerPairingExpires(res.expiresAt);
+      setScannerPairingCountdown(60);
+      scannerCountdownRef.current = setInterval(() => {
+        setScannerPairingCountdown((c) => (c != null && c > 0 ? c - 1 : 0));
+      }, 1000);
+      show(t("pos.scannerPairingCodeGenerated"), "success");
+    } catch (err) {
+      show(err instanceof ApiError ? err.message : t("pos.scannerPairingFailed"), "error");
+    }
+  }
 
   // A bill is submittable if it sells something, returns something, or
   // collects a previous due — the last case lets a customer walk in only to
@@ -583,11 +614,91 @@ export default function PosPage() {
             <Camera className="h-4 w-4" aria-hidden="true" />
             {t("pos.scanWithCamera")}
           </Button>
+          <Button
+            type="button"
+            variant={scannerPairingCode ? "primary" : "secondary"}
+            onClick={generateScannerPairingCode}
+            disabled={!cart.length && !returnLines.length}
+            className="ml-2"
+          >
+            {scannerPairingCode ? (
+              <>
+                <BluetoothConnected className="h-4 w-4" aria-hidden="true" />
+                {t("pos.scannerConnected")}
+              </>
+            ) : (
+              <>
+                <Bluetooth className="h-4 w-4" aria-hidden="true" />
+                {t("pos.connectScanner")}
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
       {displayLinkOpen && <CustomerDisplayLink onClose={() => setDisplayLinkOpen(false)} />}
       {heldBillsOpen && <HeldBillsModal onRestore={handleRestore} onClose={() => setHeldBillsOpen(false)} />}
+      
+      {/* Scanner Pairing Code Modal */}
+      {scannerPairingCode && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scanner-pairing-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={() => { setScannerPairingCode(null); setScannerPairingExpires(null); }}
+        >
+          <div
+            className="w-full max-w-md mx-4 rounded-2xl border border-foreground/20 bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 id="scanner-pairing-title" className="text-lg font-semibold">{t("pos.connectScanner")}</h2>
+              <button
+                type="button"
+                onClick={() => { setScannerPairingCode(null); setScannerPairingExpires(null); }}
+                className="rounded-lg p-1 text-foreground/50 hover:text-foreground hover:bg-accent"
+                aria-label={t("pos.dismiss")}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            
+            <div className="text-center space-y-4">
+              <div className="flex items-center justify-center gap-2">
+                <Bluetooth className="h-8 w-8 text-brand" aria-hidden="true" />
+                <span className="text-sm text-muted-foreground">{t("pos.enterCodeInApp")}</span>
+              </div>
+              
+              <code
+                className="text-4xl font-mono tracking-widest bg-accent px-6 py-4 rounded-xl select-all"
+                style={{ letterSpacing: '0.5em' }}
+              >
+                {scannerPairingCode}
+              </code>
+              
+              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>
+                  {t("pos.expiresIn")} {scannerPairingCountdown ?? 0}s
+                </span>
+              </div>
+              
+              <p className="text-xs text-muted-foreground">
+                {t("pos.scannerPairingInstructions")}
+              </p>
+            </div>
+            
+            <button
+              type="button"
+              onClick={() => { setScannerPairingCode(null); setScannerPairingExpires(null); }}
+              className="mt-4 w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium"
+            >
+              {t("pos.dismiss")}
+            </button>
+          </div>
+        </div>
+      )}
       {cameraScannerOpen && (
         <CameraScannerModal
           onClose={() => setCameraScannerOpen(false)}
